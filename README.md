@@ -2,7 +2,7 @@
 
 A native Android app for real-time collaborative drawing. Multiple users join a shared "room" via a room code and draw together on the same canvas, with strokes, cursors, and chat synced live through Firebase.
 
-> **Status:** early-stage / work in progress. The module structure, data models, and DI wiring are in place, but only the user (auth) data slice is fully implemented end-to-end. The auth, room, and canvas *feature* screens are still scaffolding. See [Project status](#project-status) below.
+> **Status:** in active development. Rooms, real-time drawing, live cursors, chat, host controls and PNG export are implemented — see [Project status](#project-status).
 
 ## Features
 
@@ -167,11 +167,13 @@ gradlew.bat :app:connectedDebugAndroidTest
 
 ## Project status
 
-- ✅ Module graph, Hilt DI wiring, and shared data models (`core:model`, `core:common`)
-- ✅ User authentication data layer (`core:network` → `core:data`) fully implemented
-- ⏳ `feature:auth`, `feature:room`, `feature:canvas` screens — not yet implemented (placeholder destinations only)
-- ⏳ Room and Canvas network services / repositories — interfaces defined, implementations pending
-- ✅ Google Services Gradle plugin applied; `app/google-services.json` in place, RTDB created and rules published
-- ✅ Firestore database and Storage bucket created in the Firebase console, all rules published; Blaze plan active with a budget alert set
+- ✅ Module graph, Hilt DI wiring and shared data models (`core:model`, `core:common`)
+- ✅ Anonymous sign-in, end to end (`core:network` → `core:data` → `feature:auth`)
+- ✅ Rooms — create with a unique code, join by code, lobby with live participants (Firestore)
+- ✅ Canvas — strokes synced through Realtime Database child events, per-user undo/redo, freehand / line / rectangle / oval / text tools
+- ✅ Live cursors and in-room chat
+- ✅ Host controls — lock the canvas, kick a participant, end the session — enforced in the security rules
+- ✅ Export — render the canvas to PNG and upload it to Firebase Storage
+- ✅ Firebase project set up, all rules published; Blaze plan with a budget alert
 
 See `CLAUDE.md` for a deeper architectural breakdown intended for contributors working with AI coding assistants.
