@@ -21,6 +21,9 @@ lifecycleViewModel = "2.6.2"
 room = "2.8.5"
 googleServices = "4.6.0"
 mockk = "1.14.13"
+# Screenshot tests: Roborazzi 1.20 doesn't pull its own Compose, so shots render with the app's Compose.
+robolectric = "4.12.2"
+roborazzi = "1.20.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -51,6 +54,8 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 
 # Testing
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 
 # Firebase
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebase" }

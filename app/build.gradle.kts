@@ -36,6 +36,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions {
+        unitTests {
+            // Robolectric needs the app's resources and merged manifest.
+            isIncludeAndroidResources = true
+            all {
+                // ScreenshotTest writes PNGs to app/build/screenshots/ (copied to docs/screenshots/).
+                it.systemProperty("roborazzi.test.record", "true")
+            }
+        }
+    }
     buildFeatures {
         compose = true
     }
@@ -85,6 +95,13 @@ dependencies {
     implementation(libs.firebase.storage)
     
     testImplementation(libs.junit)
+    // Screenshot tests (ScreenshotTest): real screens rendered on the JVM with fake repositories
+    testImplementation(project(":core:testing"))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.androidx.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
