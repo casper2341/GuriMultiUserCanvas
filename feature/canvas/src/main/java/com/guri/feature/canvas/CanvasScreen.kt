@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -151,10 +154,15 @@ fun CanvasScreen(
             )
         }
     ) { padding ->
+        // The keyboard shrinks the content area instead of panning the whole window, so the top bar
+        // (Leave, Chat, Save) stays on screen while typing. Needs adjustResize on MainActivity.
+        // consumeWindowInsets stops the navigation-bar inset in `padding` from being added twice.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
         ) {
             // Floating rounded "dock" holding every drawing control.
             Card(
@@ -165,44 +173,61 @@ fun CanvasScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
+                // Tools, colors and sizes scroll sideways; Undo, Redo and Clear stay pinned at the
+                // end so they are always reachable, whatever the screen width.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DrawingToolSelector(selectedTool = uiState.currentTool, onToolSelected = viewModel::selectTool)
-                    Spacer(modifier = Modifier.width(14.dp))
-                    ColorSelector(
-                        colors = AppConstants.DEFAULT_COLORS,
-                        selectedColor = uiState.currentColor,
-                        onColorSelected = viewModel::selectColor
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    BrushSizeSelector(
-                        sizes = AppConstants.BRUSH_SIZES,
-                        selectedSize = uiState.currentStrokeWidth,
-                        onSizeSelected = viewModel::selectStrokeWidth
-                    )
-                    Spacer(modifier = Modifier.width(14.dp))
-                    IconButton(
-                        onClick = viewModel::undo,
-                        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 12.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                        DrawingToolSelector(selectedTool = uiState.currentTool, onToolSelected = viewModel::selectTool)
+                        Spacer(modifier = Modifier.width(14.dp))
+                        ColorSelector(
+                            colors = AppConstants.DEFAULT_COLORS,
+                            selectedColor = uiState.currentColor,
+                            onColorSelected = viewModel::selectColor
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        BrushSizeSelector(
+                            sizes = AppConstants.BRUSH_SIZES,
+                            selectedSize = uiState.currentStrokeWidth,
+                            onSizeSelected = viewModel::selectStrokeWidth
+                        )
                     }
-                    IconButton(
-                        onClick = viewModel::redo,
-                        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                    VerticalDivider(
+                        modifier = Modifier.height(32.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                    Row(
+                        modifier = Modifier.padding(start = 4.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
-                    }
-                    IconButton(
-                        onClick = viewModel::requestClearCanvas,
-                        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear canvas")
+                        IconButton(
+                            onClick = viewModel::undo,
+                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                        }
+                        IconButton(
+                            onClick = viewModel::redo,
+                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+                        }
+                        IconButton(
+                            onClick = viewModel::requestClearCanvas,
+                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear canvas")
+                        }
                     }
                 }
             }
