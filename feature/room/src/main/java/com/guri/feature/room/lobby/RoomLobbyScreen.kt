@@ -1,5 +1,6 @@
 package com.guri.feature.room.lobby
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,14 @@ fun RoomLobbyScreen(
         }
     }
 
+    // The back arrow and the system back button both leave the room (ending it for the creator),
+    // so nobody is left behind as a "ghost" participant.
+    val leaveRoom = {
+        viewModel.leaveRoom()
+        onLeaveRoom()
+    }
+    BackHandler(onBack = leaveRoom)
+
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -64,7 +73,7 @@ fun RoomLobbyScreen(
             TopAppBar(
                 title = { Text(uiState.room?.name ?: "Room", style = MaterialTheme.typography.headlineSmall) },
                 navigationIcon = {
-                    IconButton(onClick = onLeaveRoom) {
+                    IconButton(onClick = leaveRoom) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },

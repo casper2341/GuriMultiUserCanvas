@@ -2,6 +2,8 @@ package com.guri.core.model
 
 /**
  * Data class representing a drawing path
+ *
+ * `is`-prefixed Booleans are `@JvmField` so Firebase stores and reads them under that exact name (see CLAUDE.md).
  */
 data class DrawPath(
     val id: String = "",
@@ -13,7 +15,7 @@ data class DrawPath(
     val points: List<Point> = emptyList(),
     val timestamp: Long = System.currentTimeMillis(),
     val toolType: ToolType = ToolType.PEN,
-    val isDeleted: Boolean = false,
+    @JvmField val isDeleted: Boolean = false,
     val text: String? = null
 ) {
     /**

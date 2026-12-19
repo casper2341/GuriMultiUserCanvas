@@ -1,6 +1,8 @@
 [versions]
-agp = "8.5.2"
-kotlin = "1.9.0"
+agp = "9.5.3"
+# Capped at 2.4.x: Hilt 2.61 (latest) can't read Kotlin 2.5 class metadata yet. Bump with Hilt.
+kotlin = "2.4.21"
+ksp = "2.3.16"
 coreKtx = "1.13.1"
 junit = "4.13.2"
 junitVersion = "1.2.1"
@@ -8,7 +10,7 @@ espressoCore = "3.6.1"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.9.3"
 composeBom = "2024.04.01"
-hilt = "2.48"
+hilt = "2.61"
 hiltNavigationCompose = "1.0.0"
 kotlinxCoroutines = "1.7.3"
 firebase = "32.7.2"
@@ -16,8 +18,8 @@ firebaseUi = "8.0.2"
 navigationCompose = "2.7.5"
 coil = "2.4.0"
 lifecycleViewModel = "2.6.2"
-room = "2.6.0"
-googleServices = "4.4.2"
+room = "2.8.5"
+googleServices = "4.6.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -72,6 +74,7 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
-kotlin-kapt = { id = "org.jetbrains.kotlin.kapt", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 

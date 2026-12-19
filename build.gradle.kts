@@ -2,9 +2,11 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
+    // AGP 9 compiles Kotlin itself ("built-in Kotlin"), so modules don't apply this plugin.
+    // Declaring it here only pins the Kotlin version AGP uses to the one in libs.versions.toml.
     alias(libs.plugins.jetbrains.kotlin.android) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
-    alias(libs.plugins.kotlin.kapt) apply false
-    // Applied in app/build.gradle.kts once app/google-services.json is added — see README "Firebase setup"
     alias(libs.plugins.google.services) apply false
 }

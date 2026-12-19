@@ -1,5 +1,6 @@
 package com.guri.feature.canvas
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,13 @@ fun CanvasScreen(
         }
     }
 
+    // The top-bar arrow and the system back button both leave the room (ending it for the creator).
+    val leaveRoom = {
+        viewModel.leaveRoom()
+        onLeaveRoom()
+    }
+    BackHandler(onBack = leaveRoom)
+
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -109,10 +117,7 @@ fun CanvasScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        viewModel.leaveRoom()
-                        onLeaveRoom()
-                    }) {
+                    IconButton(onClick = leaveRoom) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Leave room")
                     }
                 },

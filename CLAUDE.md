@@ -10,37 +10,34 @@ As of this pass, the full pipeline is implemented end-to-end and `:app:assembleD
 
 ## Commands
 
-Windows shell — use `gradlew.bat`.
+Developed on macOS: run Gradle as `./gradlew`.
 
-**JDK requirement:** AGP 8.5.2 requires JDK 17. If the shell's default `JAVA_HOME` points at a different version (compilation fails with "Android Gradle plugin requires Java 17"), set it explicitly before running Gradle, e.g.:
-```
-export JAVA_HOME="/c/Users/<you>/.jdks/jbr-17.0.14"   # or wherever a JDK 17 lives on this machine
-```
+**Toolchain:** JDK 25 · Gradle 9.9.4 · AGP 9.5.3 · Kotlin 2.4.21 · KSP 2.3.16 · Hilt 2.61. Gradle and the compilers run on **JDK 25**; Android Studio's bundled JBR (2026.2.2+) is JDK 25 and is what `org.gradle.java.home` / Android Studio's Gradle JDK should point at. Code is compiled to **Java 17 bytecode** (`compileOptions` = `VERSION_17`; under built-in Kotlin, Kotlin's `jvmTarget` follows it), since Android can't run newer class files. Opening the project needs Android Studio 2026.2.2 or newer (the first that supports AGP 9.5).
 
 ```
 # Build the whole project (builds both debug and release variants — slow)
-gradlew.bat build
+./gradlew build
 
 # Assemble debug APK only (faster, what to use for iteration)
-gradlew.bat :app:assembleDebug
+./gradlew :app:assembleDebug
 
 # Compile-check a single module without a full assemble (fastest feedback loop)
-gradlew.bat :core:data:compileDebugKotlin
+./gradlew :core:data:compileDebugKotlin
 
 # Run JVM unit tests (all modules / one module)
-gradlew.bat test
-gradlew.bat :core:data:test
+./gradlew test
+./gradlew :core:data:test
 
 # Run a single test class / method
-gradlew.bat :app:testDebugUnitTest --tests "com.guri.gurimultiusercanvas.ExampleUnitTest"
-gradlew.bat :app:testDebugUnitTest --tests "com.guri.gurimultiusercanvas.ExampleUnitTest.addition_isCorrect"
+./gradlew :app:testDebugUnitTest --tests "com.guri.gurimultiusercanvas.ExampleUnitTest"
+./gradlew :app:testDebugUnitTest --tests "com.guri.gurimultiusercanvas.ExampleUnitTest.addition_isCorrect"
 
 # Instrumented (device/emulator) tests
-gradlew.bat :app:connectedDebugAndroidTest
+./gradlew :app:connectedDebugAndroidTest
 
 # Lint / clean
-gradlew.bat lint
-gradlew.bat clean
+./gradlew lint
+./gradlew clean
 ```
 
 Every module (including `core:model`) is an `android-library`/`android-application`, so all builds go through AGP and require an Android SDK — there's no pure-JVM module.
@@ -60,7 +57,7 @@ core:model  → (no project deps; plain Kotlin data classes only)
 ```
 
 - **core:model** — data classes (`User`, `DrawRoom`, `DrawPath`, `CanvasState`, `CursorPosition`, `ChatMessage`, `DrawAction`, `Participant`) and the `Result<T>` sealed class.
-- **core:common** — `AppConstants` (room codes, brush sizes, colors, Firebase path segment names) and `ResultUtil` (`Flow<T>.asResult()`, `safeCall {}`).
+- **core:common** — `AppConstants` (room codes, brush sizes, colors, Firebase path segment names), `ResultUtil` (`Flow<T>.asResult()`, `safeCall {}`), and `di/CoroutineScopeModule` (the `@ApplicationScope` `CoroutineScope`).
 - **core:network** — Firebase-facing service impls: `UserNetworkServiceImpl` (Firestore), `RoomNetworkServiceImpl` (Firestore + RTDB for the room→canvas lock mirror), `CanvasNetworkServiceImpl` (RTDB + Storage). Hilt DI in `NetworkModule` (Firebase singletons) and `NetworkServiceModule` (interface bindings).
 - **core:data** — repository layer (`UserRepository`, `RoomRepository`, `CanvasRepository`), thin pass-throughs to `core:network`, bound in `DataModule`. Feature modules depend on repositories, never on `core:network` directly.
 - **core:ui** — shared Compose components: `DrawingCanvas` (branches rendering/gestures per `DrawPath.ToolType`), `ColorSelector`, `BrushSizeSelector`, `DrawingToolSelector`, `UserCursor`, `ParticipantsList`.
@@ -77,6 +74,12 @@ core:model  → (no project deps; plain Kotlin data classes only)
 - Firebase collection/path names live in `AppConstants` (`FIREBASE_USERS_PATH`, `FIREBASE_ROOMS_PATH`, etc.) — use these constants instead of string literals.
 - ViewModels use a single `MutableStateFlow<XxxUiState>` exposed as `StateFlow`, with one-shot events (navigation, kicked-from-room) modeled as nullable fields in the state that the screen consumes via `LaunchedEffect` and then clears with a `consumeXxx()`/`onNavigatedXxx()` call — not a separate `Channel`/`SharedFlow`.
 - Compose `Color` from a stored ARGB `Int`/`Long` is `Color(x)` directly — **never** `Color(x.toULong())` (that resolves to Compose's unrelated 64-bit packed-color constructor and produces wrong colors; this was a real pre-existing bug, fixed everywhere it appeared).
+- Build setup (AGP 9): Kotlin is compiled by AGP itself ("built-in Kotlin"), so modules must **not** apply `org.jetbrains.kotlin.android`; the root `build.gradle.kts` declares it `apply false` only to pin the Kotlin version. Annotation processing (Hilt, Room) uses **KSP** (`ksp(...)`), never kapt. Compose modules apply `alias(libs.plugins.kotlin.compose)` plus `buildFeatures { compose = true }` (no `composeOptions`). There's no `kotlinOptions` block: the JVM target comes from `compileOptions`.
+- Kotlin is capped at **2.4.x** because Hilt 2.61 can't read Kotlin 2.5 class metadata (`hiltJavaCompileDebug` fails with "maximum supported version is 2.4.0"). Bump Kotlin only together with a Hilt release that supports it.
+- Any `Boolean` property named `isXxx` in a model that goes through Firebase (`toObject`/`getValue`/`set`/`setValue`) **must** be `@JvmField val isXxx`. Without it, Firebase's class mapper writes the key as `xxx` (from the `isXxx()` getter) but can't map `xxx` back onto the private `isXxx` field, so the value always reads back as its default. The code also writes these keys by literal name (`"isDeleted"`, `"isLocked"`, `"isActive"`), so `@JvmField` keeps the key and the field name the same. This was a real bug: undo/clear never hid strokes, and room end/lock were never seen by the lobby.
+- Work that must finish after its screen closes (e.g. `leaveRoom`, which runs while the UI is already navigating away) is launched in the injected `@ApplicationScope` `CoroutineScope`, **not** `viewModelScope`. Navigating away clears the ViewModel and cancels `viewModelScope`, which used to drop leave requests before they reached Firebase and leave "ghost" participants behind.
+- Leaving a room: the lobby's back arrow, the canvas "Leave room" arrow and the system back button (`BackHandler`) on both screens all call `leaveRoom()`, which for the creator ends the room. The kicked/ended auto-navigation only navigates (no leave call).
+- "Kicked" detection (`RoomLobbyViewModel`, `CanvasViewModel`): only treat "I'm not in the participant list" as a kick once the user has been seen in a successfully loaded list (`hasBeenPresent`). Right after a (re)join, the first Firestore snapshot can come from the local cache and still lack the user, so checking presence on every snapshot bounced anyone rejoining after a kick straight back home.
 - Modules using icons beyond the small default set (`Icons.Filled.*` core icons) need `implementation(libs.androidx.material.icons.extended)` declared directly in *their own* `build.gradle.kts` — it's an `implementation` dep in `core:ui`, so it does not propagate transitively to feature modules.
 
 ## Outstanding TODOs
@@ -88,9 +91,10 @@ core:model  → (no project deps; plain Kotlin data classes only)
 4. ~~Create the **Firestore** database in the Firebase console and paste the Firestore rules from `README.md`.~~ Done — database created, rules published.
 5. ~~Create the **Storage** bucket in the Firebase console and paste the Storage rules from `README.md`.~~ Done — project upgraded to the Blaze plan (required for Storage), bucket `gurimultiusercanvas.firebasestorage.app` created, rules published. A budget alert was set as a spend tripwire.
 6. ~~Create the Realtime Database and paste the RTDB rules from `README.md`.~~ Done — `google-services.json` was re-downloaded after creation and now includes `project_info.firebase_url`; rules are published.
-7. Real two-device sync testing (rooms, live cursors, chat, canvas persistence) — unblocked now that Auth/Firestore/Storage/RTDB are all live; not yet performed.
+7. ~~**Republish the Firestore rules from `README.md`.**~~ Done 2026-12-20. The old rules let only a room's creator update the room document, so `joinRoom`/`leaveRoom` (which update `participantIds`) were denied for everyone else.
+8. Real two-device sync testing (rooms, live cursors, chat, canvas persistence) — unblocked; not yet performed.
 
-**Note:** `app/google-services.json` is currently untracked and not in `.gitignore` — worth deciding whether it should be ignored before it gets committed.
+**Secrets:** `app/google-services.json` is git-ignored (along with signing keys and `.env`/credential files, see `.gitignore`) and must be downloaded from the Firebase console on each machine. It was once committed and pushed to the public GitHub repo. On 2026-12-20 the history was rewritten to remove it from every commit and both branches were force-pushed: `7af357d`→`13d1e80` (`windows-wip`), `3b7c643`→`c6cdb34` (`master`). GitHub still serves the old commits by direct SHA until GitHub Support purges them, and the key was public before that, so restrict that key in Google Cloud console (or rotate it). Any clone made before the rewrite must be reset to the new `origin/*` branches, never pushed from as-is. Never commit this file, or any other credential, again.
 
 **Deliberately deferred (see the approved plan for full rationale — not oversights):**
 - Email/Google sign-in UI (`firebase-ui-auth` dependency stays unused for now).

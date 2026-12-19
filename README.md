@@ -46,8 +46,8 @@ Dependencies flow one direction only: `app` → `feature:*` → `core:ui` / `cor
 
 ### Prerequisites
 
-- Android Studio (Koala or newer recommended)
-- JDK 8+ (project targets Java 8 bytecode)
+- Android Studio 2026.2.2 or newer (needed for AGP 9.5)
+- JDK 25: Android Studio's bundled JBR is fine. Gradle 9.9.4 runs on it; the app is compiled to Java 17 bytecode for Android.
 - An Android device or emulator running API 24+
 
 ### Firebase setup
@@ -56,7 +56,7 @@ This app requires a Firebase project for authentication, real-time sync, and sto
 
 1. ~~**Create a Firebase project** at the [Firebase Console](https://console.firebase.google.com/).~~ Done.
 2. ~~**Register the Android app** with package name `com.guri.gurimultiusercanvas`.~~ Done.
-3. ~~**Download `google-services.json`** and place it in the `app/` module directory.~~ Done.
+3. **Download `google-services.json`** (Firebase console → Project settings → Your apps) and place it in the `app/` module directory. **Needed on every machine:** the file holds the project's API key, so it is git-ignored and not in the repo, and the build fails without it.
 4. ~~**Apply the Google Services Gradle plugin** — uncomment `alias(libs.plugins.google.services)` in `app/build.gradle.kts`'s `plugins {}` block.~~ Done — `:app:assembleDebug` builds successfully with it applied.
 5. **Enable the following in the Firebase Console:**
    - **Authentication** → enable the Anonymous sign-in provider — Done, confirmed enabled
@@ -66,7 +66,7 @@ This app requires a Firebase project for authentication, real-time sync, and sto
 
 #### Security rules
 
-**Firestore rules:** (Done — published to the console)
+**Firestore rules:** (Done — updated 2026-12-20 so non-creators can join and leave rooms, and published to the console)
 ```
 rules_version = '2';
 service cloud.firestore {
@@ -79,8 +79,31 @@ service cloud.firestore {
     match /rooms/{roomId} {
       allow read: if request.auth != null;
       allow create: if request.auth != null;
-      allow update, delete: if request.auth != null &&
-        get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorId == request.auth.uid;
+      // The creator can change anything. Anyone else may only add or remove their
+      // own uid in participantIds (join / leave), and may only join an active,
+      // unlocked room that still has space.
+      allow update: if request.auth != null &&
+        (resource.data.creatorId == request.auth.uid || isJoining() || isLeaving());
+      allow delete: if request.auth != null && resource.data.creatorId == request.auth.uid;
+
+      function onlyParticipantIdsChanged() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantIds']);
+      }
+
+      function isJoining() {
+        return onlyParticipantIdsChanged() &&
+          request.resource.data.participantIds.toSet() ==
+            resource.data.participantIds.toSet().union([request.auth.uid].toSet()) &&
+          resource.data.get('isActive', true) == true &&
+          resource.data.get('isLocked', false) == false &&
+          request.resource.data.participantIds.size() <= resource.data.get('maxParticipants', 5);
+      }
+
+      function isLeaving() {
+        return onlyParticipantIdsChanged() &&
+          request.resource.data.participantIds.toSet() ==
+            resource.data.participantIds.toSet().difference([request.auth.uid].toSet());
+      }
 
       match /participants/{participantId} {
         allow read: if request.auth != null;
@@ -143,26 +166,26 @@ service firebase.storage {
 
 ```
 # Build the whole project
-gradlew.bat build
+./gradlew build
 
 # Assemble a debug APK
-gradlew.bat :app:assembleDebug
+./gradlew :app:assembleDebug
 
 # Install and run on a connected device/emulator
-gradlew.bat :app:installDebug
+./gradlew :app:installDebug
 ```
 
 ### Testing
 
 ```
 # Run all JVM unit tests
-gradlew.bat test
+./gradlew test
 
 # Run unit tests for a single module
-gradlew.bat :core:data:test
+./gradlew :core:data:test
 
 # Run instrumented tests (requires a connected device/emulator)
-gradlew.bat :app:connectedDebugAndroidTest
+./gradlew :app:connectedDebugAndroidTest
 ```
 
 ## Project status

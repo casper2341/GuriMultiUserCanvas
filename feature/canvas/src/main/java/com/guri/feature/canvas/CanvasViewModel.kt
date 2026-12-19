@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.guri.core.common.AppConstants
+import com.guri.core.common.di.ApplicationScope
 import com.guri.core.data.repository.CanvasRepository
 import com.guri.core.data.repository.RoomRepository
 import com.guri.core.data.repository.UserRepository
@@ -20,6 +21,7 @@ import com.guri.core.model.Participant
 import com.guri.core.model.Result
 import com.guri.feature.canvas.export.CanvasImageExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +67,7 @@ class CanvasViewModel @Inject constructor(
     private val canvasRepository: CanvasRepository,
     private val roomRepository: RoomRepository,
     private val userRepository: UserRepository,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -72,6 +75,10 @@ class CanvasViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(CanvasUiState())
     val uiState: StateFlow<CanvasUiState> = _uiState.asStateFlow()
+
+    // See RoomLobbyViewModel: absence only means "kicked" once we've been seen present,
+    // so a stale cached participant list right after joining doesn't eject the user.
+    private var hasBeenPresent = false
 
     private var lastCursorSentAt = 0L
     private val cursorThrottleMs = 80L
@@ -99,7 +106,10 @@ class CanvasViewModel @Inject constructor(
                 val participants = (snapshot.participantsResult as? Result.Success)?.data.orEmpty()
                 val room = (snapshot.roomResult as? Result.Success)?.data
                 val userId = _uiState.value.currentUserId
+                val participantsLoaded = snapshot.participantsResult is Result.Success
                 val stillPresent = participants.any { it.userId == userId }
+                if (stillPresent) hasBeenPresent = true
+                val wasKicked = participantsLoaded && hasBeenPresent && !stillPresent
 
                 _uiState.value = _uiState.value.copy(
                     paths = canvasState?.paths.orEmpty(),
@@ -109,7 +119,7 @@ class CanvasViewModel @Inject constructor(
                     participants = participants,
                     room = room,
                     isAdmin = room?.creatorId == userId,
-                    wasKickedOrEnded = room != null && ((participants.isNotEmpty() && !stillPresent) || !room.isActive)
+                    wasKickedOrEnded = wasKicked || (room != null && !room.isActive)
                 )
             }
         }
@@ -243,10 +253,15 @@ class CanvasViewModel @Inject constructor(
         viewModelScope.launch { roomRepository.kickParticipant(roomId, participantId) }
     }
 
+    /**
+     * Leave the room (for the creator this ends it). Runs in [applicationScope] because the
+     * caller navigates away immediately, which cancels [viewModelScope] and used to drop the
+     * request before it reached Firebase.
+     */
     fun leaveRoom() {
         val userId = _uiState.value.currentUserId
         if (userId.isBlank()) return
-        viewModelScope.launch { roomRepository.leaveRoom(roomId, userId) }
+        applicationScope.launch { roomRepository.leaveRoom(roomId, userId) }
     }
 
     fun sendChatMessage(text: String) {

@@ -14,6 +14,21 @@
 .cxx
 local.properties
 
+# Secrets and per-machine config: never commit these
+# Firebase config (contains the project's API key): download your own copy
+# from the Firebase console into app/, see README "Firebase setup"
+google-services.json
+# Release signing keys and their passwords
+*.jks
+*.keystore
+keystore.properties
+# Credentials / environment files
+.env
+.env.*
+*.pem
+*.p12
+service-account*.json
+
 # Project exclude paths
 /core/common/build/
 /core/data/build/
