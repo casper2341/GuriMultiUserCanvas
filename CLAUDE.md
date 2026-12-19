@@ -42,6 +42,8 @@ Developed on macOS: run Gradle as `./gradlew`.
 
 Every module (including `core:model`) is an `android-library`/`android-application`, so all builds go through AGP and require an Android SDK — there's no pure-JVM module.
 
+**Cloud sessions (claude.ai/code):** use the personal "GuriMultiUserCanvas" environment. It allows `dl.google.com`, and its setup script installs the Android SDK into `/opt/android-sdk` and writes `local.properties`. Its JDK is 21, which is enough for compiling and running the unit tests. `:app` tasks still need `app/google-services.json`, which is never in git, so cloud sessions run module tasks such as `./gradlew :feature:canvas:testDebugUnitTest`, not `:app:assembleDebug`.
+
 ## Module architecture
 
 ```
