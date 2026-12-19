@@ -65,4 +65,7 @@ dependencies {
     
     // ViewModel
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-} 
+
+    // Unit tests: repository fakes, MainDispatcherRule, JUnit and coroutines-test
+    testImplementation(project(":core:testing"))
+}

@@ -54,6 +54,7 @@ core:network→ core:model, core:common
 core:ui     → core:model, core:common
 core:common → core:model
 core:model  → (no project deps; plain Kotlin data classes only)
+core:testing→ core:data, core:model   (test-only: testImplementation in feature modules)
 ```
 
 - **core:model** — data classes (`User`, `DrawRoom`, `DrawPath`, `CanvasState`, `CursorPosition`, `ChatMessage`, `DrawAction`, `Participant`) and the `Result<T>` sealed class.
@@ -64,7 +65,16 @@ core:model  → (no project deps; plain Kotlin data classes only)
 - **feature:auth** — `AuthViewModel` + `SignInScreen` (anonymous sign-in only).
 - **feature:room** — `create/`, `join/`, `lobby/` packages (ViewModel + Screen each).
 - **feature:canvas** — `CanvasViewModel`/`CanvasScreen` (drawing, undo/redo, chat, cursors, save), `chat/ChatPanel`, `export/CanvasImageExporter` (rasterizes `DrawPath` list to a `Bitmap` via `android.graphics.Canvas`, not composable capture — the pinned Compose BOM predates `GraphicsLayer` capture APIs).
+- **core:testing** — shared unit-test helpers, only ever a `testImplementation` dependency: `FakeUserRepository`, `FakeRoomRepository`, `FakeCanvasRepository` (observed data is a public `MutableStateFlow` a test assigns to push a live update; writes are recorded in lists) and `MainDispatcherRule` (an `UnconfinedTestDispatcher` as `Dispatchers.Main`).
 - **app** — `CanvasApp` (`@HiltAndroidApp`), `MainActivity` with the full Compose `NavHost` (`sign_in → home → create_room/join_room → room_lobby/{roomId} → canvas/{roomId}`).
+
+### Tests
+
+JVM unit tests live in `src/test` of `core:data` (repository → network-service delegation, with MockK) and of each feature module (one `XxxViewModelTest` per ViewModel, using the `core:testing` fakes). ViewModel tests follow these rules:
+- Construct a ViewModel whose `init` launches work *inside the test method* (a `createViewModel()` helper), never in a property initializer: `MainDispatcherRule` only replaces `Dispatchers.Main` once the test starts.
+- Pass `CoroutineScope(mainDispatcherRule.testDispatcher)` as the `@ApplicationScope` scope and `SavedStateHandle(mapOf("roomId" to "r1"))` for nav arguments.
+- Assert on `uiState.value` right after the call or fake update: the unconfined dispatcher runs everything eagerly, so no `advanceUntilIdle()` is needed.
+- `CanvasViewModelTest` calls `onCleared()` by reflection (`ViewModelStore.put` is restricted API whose visibility varies across lifecycle versions).
 
 ### Conventions established across the codebase (follow these when adding to any vertical)
 
@@ -107,4 +117,4 @@ core:model  → (no project deps; plain Kotlin data classes only)
 
 **Known pre-existing gaps not yet addressed:**
 - `RoomNetworkServiceImpl.createRoom`'s room-code uniqueness check is a query-then-write, not a transaction — a narrow race window exists if two rooms are created with the same generated code at the exact same moment.
-- No automated test coverage was added for the new repositories/ViewModels in this pass (only compile-level verification was done).
+- Unit tests cover the repositories and all ViewModels, not the Firebase network services (`core:network`) or Compose UI; there are no instrumented tests beyond the template.

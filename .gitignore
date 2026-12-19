@@ -34,6 +34,7 @@ service-account*.json
 /core/data/build/
 /core/model/build/
 /core/network/build/
+/core/testing/build/
 /core/ui/build/
 /feature/auth/build/
 /feature/canvas/build/

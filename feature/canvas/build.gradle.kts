@@ -70,4 +70,7 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
-} 
+
+    // Unit tests: repository fakes, MainDispatcherRule, JUnit and coroutines-test
+    testImplementation(project(":core:testing"))
+}
