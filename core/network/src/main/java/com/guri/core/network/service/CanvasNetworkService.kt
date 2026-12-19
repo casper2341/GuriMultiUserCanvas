@@ -29,6 +29,11 @@ interface CanvasNetworkService {
      * Update cursor position
      */
     suspend fun updateCursorPosition(position: CursorPosition): Result<Unit>
+
+    /**
+     * Remove a user's cursor from the room, e.g. when they leave the canvas
+     */
+    suspend fun removeCursorPosition(roomId: String, userId: String): Result<Unit>
     
     /**
      * Observe canvas state

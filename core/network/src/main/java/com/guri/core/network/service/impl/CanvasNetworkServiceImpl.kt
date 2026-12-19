@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import java.util.Collections
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,6 +38,9 @@ class CanvasNetworkServiceImpl @Inject constructor(
 
     private fun cursorsRef(roomId: String) =
         database.getReference(AppConstants.FIREBASE_CURSORS_PATH).child(roomId)
+
+    // "roomId/userId" cursors that already have a server-side onDisconnect removal registered.
+    private val cursorsWithDisconnectCleanup = Collections.synchronizedSet(mutableSetOf<String>())
 
     private fun chatRef(roomId: String) =
         database.getReference(AppConstants.FIREBASE_CHAT_PATH).child(roomId)
@@ -76,7 +80,25 @@ class CanvasNetworkServiceImpl @Inject constructor(
 
     override suspend fun updateCursorPosition(position: CursorPosition): Result<Unit> {
         return try {
-            cursorsRef(position.roomId).child(position.userId).setValue(position).await()
+            val ref = cursorsRef(position.roomId).child(position.userId)
+            // Once per cursor: have the server delete it if this client drops off (app killed,
+            // network lost), so it doesn't linger on everyone else's canvas.
+            if (cursorsWithDisconnectCleanup.add("${position.roomId}/${position.userId}")) {
+                ref.onDisconnect().removeValue()
+            }
+            ref.setValue(position).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.error(e)
+        }
+    }
+
+    override suspend fun removeCursorPosition(roomId: String, userId: String): Result<Unit> {
+        return try {
+            val ref = cursorsRef(roomId).child(userId)
+            ref.removeValue().await()
+            ref.onDisconnect().cancel()
+            cursorsWithDisconnectCleanup.remove("$roomId/$userId")
             Result.success(Unit)
         } catch (e: Exception) {
             Result.error(e)

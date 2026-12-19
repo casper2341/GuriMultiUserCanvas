@@ -21,6 +21,8 @@ interface CanvasRepository {
 
     suspend fun updateCursorPosition(position: CursorPosition): Result<Unit>
 
+    suspend fun removeCursorPosition(roomId: String, userId: String): Result<Unit>
+
     fun observeCanvasState(roomId: String): Flow<Result<CanvasState>>
 
     fun observeCursorPositions(roomId: String): Flow<Result<List<CursorPosition>>>

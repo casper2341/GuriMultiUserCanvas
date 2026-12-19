@@ -33,6 +33,10 @@ class CanvasRepositoryImpl @Inject constructor(
         return canvasNetworkService.updateCursorPosition(position)
     }
 
+    override suspend fun removeCursorPosition(roomId: String, userId: String): Result<Unit> {
+        return canvasNetworkService.removeCursorPosition(roomId, userId)
+    }
+
     override fun observeCanvasState(roomId: String): Flow<Result<CanvasState>> {
         return canvasNetworkService.observeCanvasState(roomId)
     }

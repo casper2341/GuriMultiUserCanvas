@@ -110,11 +110,19 @@ class CanvasViewModel @Inject constructor(
                 val stillPresent = participants.any { it.userId == userId }
                 if (stillPresent) hasBeenPresent = true
                 val wasKicked = participantsLoaded && hasBeenPresent && !stillPresent
+                // Only show cursors of users still in the room. This hides a cursor as soon as
+                // its owner leaves or is kicked, even if their cursor node is still in the
+                // database (a kicked user's node can't be deleted by anyone else). If the
+                // participant list failed to load, fall back to showing every cursor.
+                val participantIds = participants.map { it.userId }.toSet()
+                val visibleCursors = cursors.filter {
+                    it.userId != userId && (!participantsLoaded || it.userId in participantIds)
+                }
 
                 _uiState.value = _uiState.value.copy(
                     paths = canvasState?.paths.orEmpty(),
                     isLocked = canvasState?.isLocked ?: false,
-                    cursorPositions = cursors.filter { it.userId != userId },
+                    cursorPositions = visibleCursors,
                     chatMessages = chat,
                     participants = participants,
                     room = room,
@@ -262,6 +270,18 @@ class CanvasViewModel @Inject constructor(
         val userId = _uiState.value.currentUserId
         if (userId.isBlank()) return
         applicationScope.launch { roomRepository.leaveRoom(roomId, userId) }
+    }
+
+    /**
+     * The canvas screen is gone for good (left, kicked, or room ended): take our cursor off
+     * everyone else's canvas. Uses [applicationScope] since [viewModelScope] is already cancelled.
+     */
+    override fun onCleared() {
+        val userId = _uiState.value.currentUserId
+        if (userId.isNotBlank()) {
+            applicationScope.launch { canvasRepository.removeCursorPosition(roomId, userId) }
+        }
+        super.onCleared()
     }
 
     fun sendChatMessage(text: String) {
