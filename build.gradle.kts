@@ -10,3 +10,11 @@ plugins {
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.google.services) apply false
 }
+
+// A crashed Robolectric run can hang instead of failing (it sat for 40 minutes in CI once):
+// stop any test task that runs this long, so the build fails quickly with a reason.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        timeout.set(java.time.Duration.ofMinutes(15))
+    }
+}
