@@ -136,6 +136,8 @@ service cloud.firestore {
 ```
 
 **Realtime Database rules:** (published to the console, **except the `games` rules added for Guess the drawing — not yet published**)
+
+In `games`, the host (the room's `creatorId`, mirrored under `canvas/{roomId}`) or the current drawer may write the game; everyone else may only add their own correct guess, once.
 ```
 {
   "rules": {
@@ -167,7 +169,6 @@ service cloud.firestore {
     "games": {
       "$roomId": {
         ".read": "auth != null",
-        // The host runs the game; the drawer picks and reveals their word.
         ".write": "auth != null && (
                     root.child('canvas').child($roomId).child('creatorId').val() == auth.uid ||
                     data.child('drawerId').val() == auth.uid
@@ -175,7 +176,6 @@ service cloud.firestore {
         "guesses": {
           "$turn": {
             "$userId": {
-              // Everyone records only their own correct guess, once.
               ".write": "auth != null && auth.uid == $userId && !data.exists() && newData.isNumber()"
             }
           }
