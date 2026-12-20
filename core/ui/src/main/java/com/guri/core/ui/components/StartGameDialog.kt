@@ -1,4 +1,4 @@
-package com.guri.feature.room.lobby
+package com.guri.core.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

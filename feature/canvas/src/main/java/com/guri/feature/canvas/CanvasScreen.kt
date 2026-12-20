@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -74,6 +75,7 @@ import com.guri.core.ui.components.ModerationNoticeEffect
 import com.guri.core.ui.components.ParticipantsList
 import com.guri.core.ui.components.ReportDialog
 import com.guri.core.ui.components.ReportTarget
+import com.guri.core.ui.components.StartGameDialog
 import com.guri.core.ui.components.UserCursor
 import com.guri.feature.canvas.chat.ChatPanel
 import com.guri.feature.canvas.export.shareCanvasPng
@@ -91,6 +93,7 @@ fun CanvasScreen(
     val uiState by viewModel.uiState.collectAsState()
     var showParticipants by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showStartGame by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
 
@@ -170,6 +173,15 @@ fun CanvasScreen(
                     }
                 },
                 actions = {
+                    if (uiState.canOfferGame) {
+                        IconButton(onClick = { showStartGame = true }) {
+                            Icon(
+                                Icons.Filled.SportsEsports,
+                                contentDescription = "Play Guess the drawing",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     IconButton(onClick = { showChat = !showChat }) {
                         Icon(
                             Icons.AutoMirrored.Filled.Chat,
@@ -397,6 +409,17 @@ fun CanvasScreen(
             },
             title = { Text("Clear canvas?") },
             text = { Text("This removes every stroke for everyone in the room. This can't be undone.") }
+        )
+    }
+
+    if (showStartGame && uiState.canOfferGame) {
+        StartGameDialog(
+            playerCount = uiState.participants.size,
+            onDismiss = { showStartGame = false },
+            onStart = { rounds ->
+                showStartGame = false
+                viewModel.startGame(rounds)
+            }
         )
     }
 

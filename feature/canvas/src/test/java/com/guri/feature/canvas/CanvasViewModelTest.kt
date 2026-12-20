@@ -762,6 +762,57 @@ class CanvasViewModelTest {
     }
 
     @Test
+    fun startGame_theHostStartsAGameFromTheCanvas() {
+        inGame(newGame(), host = "me")
+        gameRepository.game.value = Result.success(null)
+        val viewModel = createViewModel()
+        assertTrue(viewModel.uiState.value.canOfferGame)
+
+        viewModel.startGame(rounds = 3)
+
+        val started = gameRepository.startedGames.single()
+        assertEquals(listOf("me", "other"), started.players)
+        assertEquals(6, started.totalTurns)
+        assertTrue(started.phaseEndsAt > System.currentTimeMillis())
+        assertEquals(GameState.Status.CHOOSING, viewModel.uiState.value.game?.status)
+        assertFalse(viewModel.uiState.value.canOfferGame)
+    }
+
+    @Test
+    fun startGame_notForGuests_norWhileAGameRuns() {
+        inGame(newGame(), host = "other")
+        gameRepository.game.value = Result.success(null)
+        val guest = createViewModel()
+        assertFalse(guest.uiState.value.canOfferGame)
+        guest.startGame(rounds = 1)
+
+        inGame(drawingGame(), host = "me")
+        val host = createViewModel()
+        assertFalse(host.uiState.value.canOfferGame)
+        host.startGame(rounds = 1)
+
+        assertTrue(gameRepository.startedGames.isEmpty())
+    }
+
+    @Test
+    fun startGame_aloneOrOfflineExplainsWhy() {
+        inGame(newGame(), host = "me")
+        gameRepository.game.value = Result.success(null)
+        roomRepository.participants.value = Result.success(listOf(me))
+        val viewModel = createViewModel()
+
+        viewModel.startGame(rounds = 1)
+        assertEquals(NEEDS_MORE_PLAYERS, viewModel.uiState.value.errorMessage)
+
+        viewModel.consumeError()
+        roomRepository.participants.value = Result.success(listOf(me, other))
+        gameRepository.startError = RuntimeException("offline")
+        viewModel.startGame(rounds = 1)
+        assertEquals(COULD_NOT_START_GAME, viewModel.uiState.value.errorMessage)
+        assertTrue(gameRepository.startedGames.isEmpty())
+    }
+
+    @Test
     fun endGame_isForTheHostOnly() {
         inGame(newGame().copy(status = GameState.Status.FINISHED), host = "other")
         val viewModel = createViewModel()

@@ -53,6 +53,7 @@ import com.guri.core.ui.components.ModerationNoticeEffect
 import com.guri.core.ui.components.ParticipantsList
 import com.guri.core.ui.components.ReportDialog
 import com.guri.core.ui.components.ReportTarget
+import com.guri.core.ui.components.StartGameDialog
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)

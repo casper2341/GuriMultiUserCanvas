@@ -82,6 +82,10 @@ data class CanvasUiState(
         get() = game == null || game.status == GameState.Status.FINISHED ||
             (game.status == GameState.Status.DRAWING && isMyTurnToDraw)
 
+    /** The host can start a game from the canvas while everyone is free drawing. */
+    val canOfferGame: Boolean
+        get() = isAdmin && game == null
+
     /** Seconds left in the current game phase, for the timer. */
     val gameSecondsLeft: Int
         get() = game?.let { ((it.phaseEndsAt - gameNow).coerceAtLeast(0) + 999).div(1000).toInt() } ?: 0
@@ -506,18 +510,31 @@ class CanvasViewModel @Inject constructor(
         }
     }
 
+    /** The host starts a game from the canvas, with everyone in the room now. */
+    fun startGame(rounds: Int) {
+        val state = _uiState.value
+        if (!state.canOfferGame) return
+        launchNewGame(rounds.coerceIn(GuessGame.ROUND_CHOICES.first(), GuessGame.ROUND_CHOICES.last()))
+    }
+
     /** The host starts another game with whoever is in the room now, the same number of rounds. */
     fun playAgain() {
+        val game = _uiState.value.game ?: return
+        if (!_uiState.value.isAdmin) return
+        launchNewGame((game.totalTurns / game.players.size.coerceAtLeast(1)).coerceAtLeast(1))
+    }
+
+    private fun launchNewGame(rounds: Int) {
         val state = _uiState.value
-        val game = state.game ?: return
-        if (!state.isAdmin) return
         val players = state.participants.sortedBy { it.joinedAt }.map { it.userId to it.userName }
         if (players.size < GuessGame.MIN_PLAYERS) {
             _uiState.value = state.copy(errorMessage = NEEDS_MORE_PLAYERS)
             return
         }
-        val rounds = (game.totalTurns / game.players.size.coerceAtLeast(1)).coerceAtLeast(1)
-        viewModelScope.launch { gameRepository.startGame(roomId, GuessGame.newGame(players, rounds, realServerNow())) }
+        viewModelScope.launch {
+            val result = gameRepository.startGame(roomId, GuessGame.newGame(players, rounds, realServerNow()))
+            if (result is Result.Error) _uiState.value = _uiState.value.copy(errorMessage = COULD_NOT_START_GAME)
+        }
     }
 
     /** The host ends the game: back to free drawing. */
@@ -720,3 +737,4 @@ internal const val NO_SPOILERS = "No spoilers! That message gives the word away.
 internal const val NO_WRITING_THE_WORD = "No writing the word. Draw it!"
 internal const val TOO_LATE_TO_CHOOSE = "Too late, time ran out and the turn moved on."
 internal const val NEEDS_MORE_PLAYERS = "A game needs at least 2 players."
+internal const val COULD_NOT_START_GAME = "Couldn't start the game. Check your connection and try again."
