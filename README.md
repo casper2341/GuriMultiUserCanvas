@@ -30,15 +30,17 @@ A native Android app for real-time collaborative drawing. Multiple users join a 
 The app follows a modular, clean-architecture-style layout:
 
 ```
-app                 → Application entry point, navigation host, theme
-feature/auth        → Sign-in / sign-up UI (scaffolded, not yet implemented)
-feature/room        → Room creation / joining UI (scaffolded, not yet implemented)
-feature/canvas      → Drawing screen UI (scaffolded, not yet implemented)
-core/ui             → Shared Compose components (DrawingCanvas, ColorSelector, BrushSizeSelector, UserCursor, ...)
+app                 → Application entry point, navigation host (incl. invite links), theme
+feature/auth        → Anonymous sign-in
+feature/room        → Create / join a room, lobby (invites, host controls, starting a game)
+feature/canvas      → Drawing screen: tools, chat, cursors, save / share, the Guess the drawing game
+core/ui             → Shared Compose components (DrawingCanvas, ColorSelector, ParticipantsList, QrCode, ...)
 core/data           → Repository layer, sits between features and core/network
 core/network        → Firebase-backed service implementations
-core/model          → Plain Kotlin data models (User, DrawRoom, DrawPath, CanvasState, ...) and the Result<T> type
-core/common         → Shared constants and utilities
+core/model          → Plain Kotlin data models (User, DrawRoom, DrawPath, GameState, ...) and the Result<T> type
+core/common         → Shared constants and utilities, invite links, the game's rules
+core/testing        → Fakes and test helpers for unit tests
+hosting/            → Firebase Hosting site for invite links (not a Gradle module)
 ```
 
 Dependencies flow one direction only: `app` → `feature:*` → `core:ui` / `core:data` → `core:network` → `core:model` / `core:common`.
