@@ -115,7 +115,7 @@ JVM unit tests live in `src/test` of `core:data` (repository → network-service
 6. ~~Create the Realtime Database and paste the RTDB rules from `README.md`.~~ Done — `google-services.json` was re-downloaded after creation and now includes `project_info.firebase_url`; rules are published.
 7. ~~**Republish the Firestore rules from `README.md`.**~~ Done 2026-12-20. The old rules let only a room's creator update the room document, so `joinRoom`/`leaveRoom` (which update `participantIds`) were denied for everyone else.
 8. **Deploy `hosting/` and add the signing SHA-256 to `assetlinks.json`** (see README "Invite links"). Until the deploy, a tapped invite link shows Firebase's "Site not found"; until the fingerprint is in, it opens the web page instead of the app (the QR code holds the same link; only a typed code works without the site).
-9. **Publish the Realtime Database rules from `README.md`** (added 2026-12-20: the `games` rules). Until then, starting a game fails with "Couldn't start the game".
+9. ~~**Publish the Realtime Database rules from `README.md`** (the `games` rules).~~ Done 2026-12-20.
 10. **Republish the Firestore rules from `README.md`** (added 2026-12-20: the `users/{uid}/blocked` and `reports` rules). Until then, reporting fails with a "Couldn't send the report" message and blocking fails with "Couldn't block …".
 11. Real two-device sync testing (rooms, live cursors, chat, canvas persistence) — unblocked; not yet performed.
 
