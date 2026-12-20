@@ -12,18 +12,23 @@ val Marigold = Color(0xFFFFB703)
 val MarigoldLight = Color(0xFFFFCB4D)
 
 // Light scheme
-val LightPrimary = Tangerine
+// The light roles are deeper tones of the brand trio, not the brand colours themselves:
+// at full brightness, white text on Tangerine/Turquoise and Tangerine text on cream fall
+// below WCAG AA (4.5:1). Each tone below is the brand hue darkened just enough to pass
+// on white, the cream background and the beige surfaceVariant.
+val LightPrimary = Color(0xFFC7310D)
 val LightOnPrimary = Color(0xFFFFFFFF)
 val LightPrimaryContainer = Color(0xFFFFE0D4)
 val LightOnPrimaryContainer = Color(0xFF7A2E12)
 
-val LightSecondary = Turquoise
+val LightSecondary = Color(0xFF00776F)
 val LightOnSecondary = Color(0xFFFFFFFF)
 val LightSecondaryContainer = Color(0xFFC9F3EC)
 val LightOnSecondaryContainer = Color(0xFF00332C)
 
-val LightTertiary = Marigold
-val LightOnTertiary = Color(0xFF3D2900)
+// Marigold deepened to 3:1 on surfaceVariant, the minimum for icons (the host star).
+val LightTertiary = Color(0xFFB07E00)
+val LightOnTertiary = Color(0xFF241800)
 val LightTertiaryContainer = Color(0xFFFFE8B0)
 val LightOnTertiaryContainer = Color(0xFF3D2900)
 
@@ -33,9 +38,10 @@ val LightSurface = Color(0xFFFFFFFF)
 val LightOnSurface = Color(0xFF2B2640)
 val LightSurfaceVariant = Color(0xFFF3E9DD)
 val LightOnSurfaceVariant = Color(0xFF5B5470)
-val LightOutline = Color(0xFFB8AFC7)
+// Dark enough for the small text drawn in it ("Offline", chat timestamps).
+val LightOutline = Color(0xFF72638D)
 
-val LightError = Color(0xFFE9483A)
+val LightError = Color(0xFFCD2617)
 val LightOnError = Color(0xFFFFFFFF)
 val LightErrorContainer = Color(0xFFFFDAD4)
 val LightOnErrorContainer = Color(0xFF5F1408)
