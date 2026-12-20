@@ -19,12 +19,39 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.GuriMultiUserCanvas"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Room invite links (core:common RoomInvite): opened in the app once
+                 hosting/public/.well-known/assetlinks.json lists this app's signing fingerprint. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="gurimultiusercanvas.web.app"
+                    android:pathPrefix="/join/"
+                    android:scheme="https" />
+            </intent-filter>
+
+            <!-- The web join page's "Open in Guri Canvas" button: guricanvas://join/{code} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="join"
+                    android:scheme="guricanvas" />
             </intent-filter>
         </activity>
     </application>

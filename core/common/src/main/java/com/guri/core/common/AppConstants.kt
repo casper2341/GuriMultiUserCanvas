@@ -7,6 +7,8 @@ object AppConstants {
     // Room related
     const val MAX_ROOM_PARTICIPANTS = 5
     const val ROOM_CODE_LENGTH = 9
+    /** Letters and digits a room code is made of: no 0/O or 1/I, so a code read aloud can't be misheard. */
+    const val ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     
     // Canvas related
     const val DEFAULT_STROKE_WIDTH = 5f

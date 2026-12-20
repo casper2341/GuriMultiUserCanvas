@@ -1,5 +1,6 @@
 package com.guri.feature.room.join
 
+import androidx.lifecycle.SavedStateHandle
 import com.guri.core.model.DrawRoom
 import com.guri.core.model.Result
 import com.guri.core.model.User
@@ -22,7 +23,49 @@ class JoinRoomViewModelTest {
     private val userRepository = FakeUserRepository(
         Result.success(User(id = "u2", name = "Ana", photoUrl = "https://example.invalid/ana.png"))
     )
-    private val viewModel = JoinRoomViewModel(roomRepository, userRepository)
+    private val viewModel = JoinRoomViewModel(roomRepository, userRepository, SavedStateHandle())
+
+    private fun createViewModel(inviteCode: String?) =
+        JoinRoomViewModel(roomRepository, userRepository, SavedStateHandle(mapOf("code" to inviteCode)))
+
+    @Test
+    fun inviteLink_fillsTheCodeAndJoins() {
+        roomRepository.getRoomByCodeResult = Result.success(DrawRoom(id = "r1", code = "ABCDEFGHJ"))
+
+        val viewModel = createViewModel("abc-def-ghj")
+
+        assertEquals("ABCDEFGHJ", viewModel.uiState.value.code)
+        assertEquals(listOf("ABCDEFGHJ"), roomRepository.requestedCodes)
+        assertEquals("r1", viewModel.uiState.value.joinedRoomId)
+    }
+
+    @Test
+    fun inviteLink_toAnEndedRoom_showsTheErrorWithTheCodeFilledIn() {
+        val viewModel = createViewModel("ABCDEFGHJ")
+
+        assertEquals("ABCDEFGHJ", viewModel.uiState.value.code)
+        assertEquals("Room not found", viewModel.uiState.value.errorMessage)
+        assertNull(viewModel.uiState.value.joinedRoomId)
+    }
+
+    @Test
+    fun inviteLink_withAMalformedCode_isIgnored() {
+        val viewModel = createViewModel("not-a-code")
+
+        assertEquals("", viewModel.uiState.value.code)
+        assertTrue(roomRepository.requestedCodes.isEmpty())
+        assertNull(viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun inviteLink_isUsedOnlyOnce() {
+        val handle = SavedStateHandle(mapOf("code" to "ABCDEFGHJ"))
+        JoinRoomViewModel(roomRepository, userRepository, handle)
+
+        JoinRoomViewModel(roomRepository, userRepository, handle)
+
+        assertEquals(listOf("ABCDEFGHJ"), roomRepository.requestedCodes)
+    }
 
     @Test
     fun code_isUppercasedAsTyped() {

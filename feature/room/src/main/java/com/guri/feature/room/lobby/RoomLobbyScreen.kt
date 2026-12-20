@@ -14,11 +14,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,10 +47,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guri.core.common.AppConstants
+import com.guri.core.common.RoomInvite
 import com.guri.core.ui.components.ModerationNoticeEffect
 import com.guri.core.ui.components.ParticipantsList
 import com.guri.core.ui.components.ReportDialog
 import com.guri.core.ui.components.ReportTarget
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +66,8 @@ fun RoomLobbyScreen(
     val clipboardManager = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
+    var showInvite by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     ModerationNoticeEffect(
         notice = uiState.moderationNotice,
@@ -127,7 +134,7 @@ fun RoomLobbyScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = groupRoomCode(room.code),
+                                text = RoomInvite.displayCode(room.code),
                                 style = MaterialTheme.typography.displaySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -138,6 +145,19 @@ fun RoomLobbyScreen(
                                     tint = MaterialTheme.colorScheme.onTertiaryContainer
                                 )
                             }
+                        }
+                        FilledTonalButton(
+                            onClick = { showInvite = true },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                        ) {
+                            Icon(Icons.Filled.QrCode2, contentDescription = null)
+                            Text("Invite friends", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                 }
@@ -219,6 +239,15 @@ fun RoomLobbyScreen(
         }
     }
 
+    val invitedRoom = uiState.room
+    if (showInvite && invitedRoom != null) {
+        InviteDialog(
+            room = invitedRoom,
+            onDismiss = { showInvite = false },
+            onLinkCopied = { scope.launch { snackbarHostState.showSnackbar("Invite link copied") } }
+        )
+    }
+
     reportTarget?.let { target ->
         ReportDialog(
             userName = target.userName,
@@ -231,5 +260,3 @@ fun RoomLobbyScreen(
         )
     }
 }
-
-private fun groupRoomCode(code: String): String = code.chunked(3).joinToString("-")

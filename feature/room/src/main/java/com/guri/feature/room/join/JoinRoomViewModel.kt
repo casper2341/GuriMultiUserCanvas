@@ -1,7 +1,9 @@
 package com.guri.feature.room.join
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.guri.core.common.RoomInvite
 import com.guri.core.data.repository.RoomRepository
 import com.guri.core.data.repository.UserRepository
 import com.guri.core.model.Result
@@ -22,11 +24,23 @@ data class JoinRoomUiState(
 @HiltViewModel
 class JoinRoomViewModel @Inject constructor(
     private val roomRepository: RoomRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(JoinRoomUiState())
     val uiState: StateFlow<JoinRoomUiState> = _uiState.asStateFlow()
+
+    init {
+        // Opened from an invite link: fill in its code and join straight away. The argument is
+        // removed once used, so a screen recreated after process death doesn't join a second time.
+        val invitedCode = RoomInvite.codeFrom(savedStateHandle.get<String>(INVITE_CODE_ARG))
+        savedStateHandle.remove<String>(INVITE_CODE_ARG)
+        if (invitedCode != null) {
+            onCodeChanged(invitedCode)
+            joinRoom()
+        }
+    }
 
     fun onCodeChanged(code: String) {
         _uiState.value = _uiState.value.copy(code = code.uppercase(), errorMessage = null)
@@ -74,5 +88,10 @@ class JoinRoomViewModel @Inject constructor(
 
     fun onNavigatedToRoom() {
         _uiState.value = _uiState.value.copy(joinedRoomId = null)
+    }
+
+    companion object {
+        /** The optional `join_room?code={code}` navigation argument an invite link fills in. */
+        const val INVITE_CODE_ARG = "code"
     }
 }

@@ -204,7 +204,7 @@ class ScreenshotTest {
 
     @Test
     fun s04_joinRoom() {
-        val viewModel = JoinRoomViewModel(FakeRoomRepository(), FakeUserRepository())
+        val viewModel = JoinRoomViewModel(FakeRoomRepository(), FakeUserRepository(), SavedStateHandle())
         viewModel.onCodeChanged("k7mp2qx9r")
         show { JoinRoomScreen(onRoomJoined = {}, onBack = {}, viewModel = viewModel) }
         shoot("04_join_room")
@@ -287,6 +287,15 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("More options for Ana").performClick()
         composeRule.waitForIdle()
         shootScreen("15_lobby_participant_menu")
+    }
+
+    @Test
+    fun s17_lobbyInvite() {
+        val viewModel = lobbyViewModel("me", FakeModerationRepository())
+        show { RoomLobbyScreen(onEnterCanvas = {}, onLeaveRoom = {}, viewModel = viewModel) }
+        composeRule.onNodeWithText("Invite friends").performClick()
+        composeRule.waitForIdle()
+        shootScreen("17_lobby_invite")
     }
 
     // No screenshot of the report dialog: under Robolectric a text field inside a dialog never

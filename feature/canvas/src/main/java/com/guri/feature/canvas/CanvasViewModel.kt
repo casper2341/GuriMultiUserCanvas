@@ -6,6 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.guri.core.common.AppConstants
+import com.guri.core.common.RoomInvite
 import com.guri.core.common.di.ApplicationScope
 import com.guri.core.data.repository.CanvasRepository
 import com.guri.core.data.repository.ModerationRepository
@@ -361,7 +362,7 @@ class CanvasViewModel @Inject constructor(
             val bytes = renderVisibleCanvas(state)
             _uiState.value = _uiState.value.copy(
                 isPreparingShare = false,
-                imageToShare = SharedImage(bytes, shareMessage(state.room?.name))
+                imageToShare = SharedImage(bytes, shareMessage(state.room))
             )
         }
     }
@@ -484,7 +485,11 @@ class CanvasViewModel @Inject constructor(
     }
 }
 
-/** The text sent along with a shared drawing. */
-internal fun shareMessage(roomName: String?): String =
-    if (roomName.isNullOrBlank()) "Look what we drew on Guri Canvas!"
-    else "Look what we drew in \u201C$roomName\u201D on Guri Canvas!"
+/** The text sent along with a shared drawing, with an invite link while the room is still open. */
+internal fun shareMessage(room: DrawRoom?): String {
+    val name = room?.name
+    val caption = if (name.isNullOrBlank()) "Look what we drew on Guri Canvas!"
+    else "Look what we drew in \u201C$name\u201D on Guri Canvas!"
+    val code = room?.code?.takeIf { room.isActive && RoomInvite.codeFrom(it) != null }
+    return if (code == null) caption else "$caption Join in: ${RoomInvite.link(code)}"
+}

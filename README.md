@@ -8,7 +8,7 @@ A native Android app for real-time collaborative drawing. Multiple users join a 
 
 - Real-time synchronized canvas for collaborative drawing
 - User authentication (anonymous or email)
-- Room creation and joining via unique codes
+- Room creation and joining via unique codes, invite links and QR codes
 - Chat messaging between participants
 - Admin controls for room moderation
 - Undo/redo functionality
@@ -180,6 +180,31 @@ service firebase.storage {
 }
 ```
 
+### Invite links (Firebase Hosting)
+
+Invite links look like `https://gurimultiusercanvas.web.app/join/K7MP2QX9R`. The app makes them and opens them; the
+website that serves them lives in `hosting/`. Until it is deployed, a tapped link or a scanned QR code (which holds the same link) shows Firebase's
+"Site not found" page; typing the code on the Join a Room screen always works.
+
+1. **Deploy the site** (once, and again whenever `hosting/` changes). On your Mac:
+   ```
+   npm install -g firebase-tools
+   firebase login
+   cd hosting
+   firebase deploy --only hosting
+   ```
+   The link then opens a page with the room code and an **Open in Guri Canvas** button.
+2. **Let Android open links straight in the app.** Android only does this once the site's `assetlinks.json` lists
+   the fingerprint of the key the app is signed with.
+   - Print it: `./gradlew :app:signingReport` and copy the `SHA-256` line of the `debug` variant.
+   - Paste it over `REPLACE_WITH_YOUR_DEBUG_SHA256` in `hosting/public/.well-known/assetlinks.json` and deploy again.
+   - When the app goes on Google Play, add Play's **App signing key** SHA-256 (Play Console → Test and release →
+     App integrity) as a second entry in the same list.
+   - Check it: `adb shell pm verify-app-links --re-verify com.guri.gurimultiusercanvas`, then
+     `adb shell pm get-app-links com.guri.gurimultiusercanvas` should say `verified`.
+
+The fingerprint is public by design (it identifies the app, it can't sign anything), so committing it is fine.
+
 ### Build and run
 
 ```
@@ -215,7 +240,8 @@ service firebase.storage {
 - ✅ Live cursors and in-room chat
 - ✅ Host controls — lock the canvas, kick a participant, end the session — enforced in the security rules
 - ✅ Export — render the canvas to PNG and upload it to Firebase Storage
-- ✅ Share as image — send the drawing as a PNG to any app (WhatsApp, Instagram, Gmail…) through the Android share sheet; nothing is uploaded
+- ✅ Invite friends — a QR code, a link and the share sheet from the lobby; a link opens the app and joins the room (after sign-in if needed). The website in `hosting/` is **not yet deployed**, see [Invite links](#invite-links-firebase-hosting)
+- ✅ Share as image — send the drawing as a PNG to any app (WhatsApp, Instagram, Gmail…) through the Android share sheet, with an invite link while the room is open; nothing is uploaded
 - ✅ Report and block — report a participant or a chat message (stored in Firestore `reports` for review in the console); block someone to hide their strokes, cursor and messages for you
 - ✅ Firebase project set up, all rules published; Blaze plan with a budget alert
 

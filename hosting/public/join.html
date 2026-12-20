@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join a room on Guri Canvas</title>
+<meta name="description" content="You're invited to draw together on Guri Canvas.">
+<style>
+  :root {
+    --bg: #FFF8F0; --surface: #FFFFFF; --ticket: #FFE8B0; --on-ticket: #3D2900;
+    --text: #2B2640; --muted: #5B5470; --primary: #C7310D; --on-primary: #FFFFFF;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 24px;
+  }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+  p { color: var(--muted); margin: 0 0 24px; }
+  .ticket { background: var(--ticket); color: var(--on-ticket); border-radius: 24px; padding: 20px; margin-bottom: 24px; }
+  .label { font-size: 12px; font-weight: 600; letter-spacing: .08em; }
+  .code { font-size: 40px; font-weight: 700; letter-spacing: .02em; margin-top: 4px; }
+  .button {
+    display: block; width: 100%; padding: 16px; border-radius: 999px; border: 0;
+    background: var(--primary); color: var(--on-primary); font-size: 18px; font-weight: 600; text-decoration: none;
+  }
+  .button:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  ol { text-align: left; color: var(--muted); padding-left: 20px; margin: 24px 0 0; }
+  .missing { display: none; }
+  .missing.shown { display: block; }
+</style>
+</head>
+<body>
+<main>
+  <h1>You're invited to draw together</h1>
+  <p>Someone wants you in their Guri Canvas room.</p>
+
+  <section id="invite">
+    <div class="ticket">
+      <div class="label">ROOM CODE</div>
+      <div class="code" id="code">—</div>
+    </div>
+    <a class="button" id="open" href="#">Open in Guri Canvas</a>
+    <ol>
+      <li>Install Guri Canvas on your Android phone.</li>
+      <li>Tap the button above, or open the app, tap <strong>Join a Room</strong> and enter the code.</li>
+    </ol>
+  </section>
+
+  <p class="missing" id="missing">This invite link is incomplete. Ask for the room code instead.</p>
+</main>
+<script>
+  // Mirrors RoomInvite.codeFrom in the app: nine characters, no 0/O or 1/I.
+  var raw = decodeURIComponent(location.pathname.split("/join/")[1] || "").replace(/[\/\s-]/g, "").toUpperCase();
+  if (/^[A-HJ-NP-Z2-9]{9}$/.test(raw)) {
+    document.getElementById("code").textContent = raw.match(/.{3}/g).join("-");
+    // The guricanvas:// scheme opens the app even before App Links are verified.
+    document.getElementById("open").href = "intent://join/" + raw +
+      "#Intent;scheme=guricanvas;package=com.guri.gurimultiusercanvas;end";
+  } else {
+    document.getElementById("invite").style.display = "none";
+    document.getElementById("missing").classList.add("shown");
+  }
+</script>
+</body>
+</html>

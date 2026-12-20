@@ -220,7 +220,7 @@ class RoomNetworkServiceImpl @Inject constructor(
 
     override suspend fun generateRoomCode(): Result<String> {
         return try {
-            val charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // excludes 0/O/1/I to avoid ambiguity
+            val charset = AppConstants.ROOM_CODE_CHARS
             repeat(5) {
                 val code = (1..AppConstants.ROOM_CODE_LENGTH)
                     .map { charset[Random.nextInt(charset.length)] }

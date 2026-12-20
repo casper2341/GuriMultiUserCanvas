@@ -58,4 +58,7 @@ dependencies {
     
     // Image Loading
     implementation(libs.coil.compose)
+
+    // QR codes for room invites (encoder only, no camera)
+    implementation(libs.zxing.core)
 } 

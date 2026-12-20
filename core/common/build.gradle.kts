@@ -42,4 +42,7 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
-} 
+
+    // Unit tests
+    testImplementation(libs.junit)
+}

@@ -23,6 +23,7 @@ googleServices = "4.6.0"
 mockk = "1.14.13"
 # Screenshot tests: Roborazzi 1.20 doesn't pull its own Compose, so shots render with the app's Compose.
 robolectric = "4.12.2"
+zxing = "3.5.3"
 roborazzi = "1.20.0"
 
 [libraries]
@@ -55,6 +56,7 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 # Testing
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 
 # Firebase

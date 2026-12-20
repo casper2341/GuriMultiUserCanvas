@@ -443,7 +443,8 @@ class CanvasViewModelTest {
         val mine = DrawPath(id = "p1", roomId = "r1", userId = "me")
         val blocked = DrawPath(id = "p2", roomId = "r1", userId = "other")
         canvasRepository.canvasState.value = Result.success(CanvasState(paths = listOf(mine, blocked)))
-        roomRepository.room.value = Result.success(DrawRoom(id = "r1", name = "Sketch"))
+        val room = DrawRoom(id = "r1", name = "Sketch")
+        roomRepository.room.value = Result.success(room)
         moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
         val viewModel = createViewModel()
         viewModel.onCanvasSizeChanged(IntSize(400, 600))
@@ -453,7 +454,7 @@ class CanvasViewModelTest {
         assertEquals(Triple(listOf(mine), 400, 600), imageRenderer.calls.single())
         val shared = viewModel.uiState.value.imageToShare
         assertSame(imageRenderer.png, shared?.png)
-        assertEquals(shareMessage("Sketch"), shared?.message)
+        assertEquals(shareMessage(room), shared?.message)
         assertFalse(viewModel.uiState.value.isPreparingShare)
     }
 
@@ -480,9 +481,22 @@ class CanvasViewModelTest {
 
     @Test
     fun shareMessage_namesTheRoomWhenThereIsOne() {
-        assertEquals("Look what we drew in \u201CSketch\u201D on Guri Canvas!", shareMessage("Sketch"))
+        assertEquals("Look what we drew in \u201CSketch\u201D on Guri Canvas!", shareMessage(DrawRoom(name = "Sketch")))
         assertEquals("Look what we drew on Guri Canvas!", shareMessage(null))
-        assertEquals("Look what we drew on Guri Canvas!", shareMessage(" "))
+        assertEquals("Look what we drew on Guri Canvas!", shareMessage(DrawRoom(name = " ")))
+    }
+
+    @Test
+    fun shareMessage_invitesToAnOpenRoomOnly() {
+        assertEquals(
+            "Look what we drew in \u201CSketch\u201D on Guri Canvas! " +
+                "Join in: https://gurimultiusercanvas.web.app/join/ABCDEFGHJ",
+            shareMessage(DrawRoom(name = "Sketch", code = "ABCDEFGHJ"))
+        )
+        assertEquals(
+            "Look what we drew in \u201CSketch\u201D on Guri Canvas!",
+            shareMessage(DrawRoom(name = "Sketch", code = "ABCDEFGHJ", isActive = false))
+        )
     }
 
     @Test
