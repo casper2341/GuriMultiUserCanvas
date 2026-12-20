@@ -1,0 +1,38 @@
+# Unit tests (and screenshot tests) on every push and pull request to master.
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+
+      # :app needs a google-services.json to build; tests never talk to Firebase, so a
+      # placeholder with dummy values is enough. The real file is never in git.
+      - name: Placeholder Firebase config
+        run: |
+          cat > app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"000000000000","project_id":"placeholder","storage_bucket":"placeholder.appspot.com","firebase_url":"https://placeholder.firebaseio.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000","android_client_info":{"package_name":"com.guri.gurimultiusercanvas"}},"api_key":[{"current_key":"placeholder"}]}],"configuration_version":"1"}
+          JSON
+
+      - name: Unit tests
+        run: ./gradlew test
+
+      - name: Test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: '**/build/reports/tests/'

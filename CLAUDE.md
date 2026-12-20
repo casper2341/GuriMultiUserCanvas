@@ -42,6 +42,10 @@ Developed on macOS: run Gradle as `./gradlew`.
 
 Every module (including `core:model`) is an `android-library`/`android-application`, so all builds go through AGP and require an Android SDK — there's no pure-JVM module.
 
+**SDK levels:** every module compiles against API 36 and the app targets 36 (Google Play's minimum for new apps); `minSdk` is 24. Robolectric screenshot tests stay pinned to `sdk = [34]`.
+
+**Releases (Google Play):** see `docs/play-release.md`. Release builds are signed with the upload key named by the environment variables `UPLOAD_KEYSTORE_FILE`, `UPLOAD_KEYSTORE_PASSWORD`, `UPLOAD_KEY_ALIAS` and `UPLOAD_KEY_PASSWORD` (no key or password in git; without them the release build is unsigned). `versionCode`/`versionName` come from `-PversionCode`/`-PversionName`. `.github/workflows/ci.yml` runs `./gradlew test` on pushes and pull requests to master; `.github/workflows/release.yml` runs on a `v*` tag: tests, signed `bundleRelease` (versionCode = 100 + run number), upload to Play's internal track as a draft. Release builds don't shrink (`isMinifyEnabled = false`); every library module has an empty `consumer-rules.pro` (they were missing, so no release build had ever worked). The privacy policy is `hosting/public/privacy.html`.
+
 **Cloud sessions (claude.ai/code):** use the personal "GuriMultiUserCanvas" environment. It allows `dl.google.com`, and its setup script installs the Android SDK into `/opt/android-sdk` and writes `local.properties`. Its JDK is 21, which is enough for compiling and running the unit tests. `:app` tasks still need `app/google-services.json`, which is never in git, so cloud sessions run module tasks such as `./gradlew :feature:canvas:testDebugUnitTest`, not `:app:assembleDebug`.
 
 ## Module architecture
@@ -69,7 +73,7 @@ core:testing→ core:data, core:model   (test-only: testImplementation in featur
 - **feature:canvas** — `CanvasViewModel`/`CanvasScreen` (drawing, undo/redo, chat, cursors, save, share), `chat/ChatPanel`, `game/GameBanner` (the game strip above the canvas: word choice, timer, guess field, results), `export/CanvasImageExporter` (rasterizes `DrawPath` list to a `Bitmap` via `android.graphics.Canvas`, not composable capture — the pinned Compose BOM predates `GraphicsLayer` capture APIs); `export/CanvasImageRenderer` (injected interface, `BitmapCanvasImageRenderer` turns the visible paths into PNG bytes off the main thread, so ViewModel tests use a fake), and `export/CanvasImageSharer` (`Context.shareCanvasPng` writes the PNG to `cacheDir/shared_images/` and opens the share sheet through the module's own `FileProvider`, authority `${applicationId}.canvasimages`, declared in `feature/canvas`'s manifest). Save and Share both render only what you see, so blocked users' strokes are left out.
 - **core:testing** — shared unit-test helpers, only ever a `testImplementation` dependency: `FakeUserRepository`, `FakeRoomRepository`, `FakeCanvasRepository`, `FakeModerationRepository`, `FakeGameRepository` (its `updateGame` only applies when turn and status match, like the real transaction) (observed data is a public `MutableStateFlow` a test assigns to push a live update; writes are recorded in lists) and `MainDispatcherRule` (an `UnconfinedTestDispatcher` as `Dispatchers.Main`).
 - **app** — `CanvasApp` (`@HiltAndroidApp`), `MainActivity` with the full Compose `NavHost` (`sign_in → home → create_room/join_room?code={code} → room_lobby/{roomId} → canvas/{roomId}`).
-- **hosting/** (not a Gradle module) — the Firebase Hosting site for invite links: `join.html` (served for `/join/**`) and `.well-known/assetlinks.json`.
+- **hosting/** (not a Gradle module) — the Firebase Hosting site: `join.html` (invite links, served for `/join/**`), `privacy.html` (the Play privacy policy) and `.well-known/assetlinks.json`.
 
 ### Tests
 

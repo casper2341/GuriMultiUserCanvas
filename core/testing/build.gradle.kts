@@ -6,7 +6,7 @@ plugins {
 // Only ever added as testImplementation(project(":core:testing")).
 android {
     namespace = "com.guri.core.testing"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24

@@ -8,14 +8,15 @@ plugins {
 
 android {
     namespace = "com.guri.gurimultiusercanvas"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.guri.gurimultiusercanvas"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36
+        // CI passes these from the release tag (v1.2.0 -> 1.2.0) and its run number.
+        versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
+        versionName = (findProperty("versionName") as String?) ?: "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,8 +24,24 @@ android {
         }
     }
 
+    // The Play upload key. Nothing secret is in git: the keystore file and its passwords come from
+    // environment variables (GitHub secrets in CI, your shell on a Mac). Without them, release
+    // builds are unsigned and only debug builds work, as before.
+    val uploadKeystore = System.getenv("UPLOAD_KEYSTORE_FILE")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (uploadKeystore != null) signingConfig = signingConfigs.getByName("upload")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

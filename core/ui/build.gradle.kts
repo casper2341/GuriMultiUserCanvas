@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.guri.core.ui"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
