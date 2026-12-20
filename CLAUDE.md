@@ -114,7 +114,7 @@ JVM unit tests live in `src/test` of `core:data` (repository → network-service
 5. ~~Create the **Storage** bucket in the Firebase console and paste the Storage rules from `README.md`.~~ Done — project upgraded to the Blaze plan (required for Storage), bucket `gurimultiusercanvas.firebasestorage.app` created, rules published. A budget alert was set as a spend tripwire.
 6. ~~Create the Realtime Database and paste the RTDB rules from `README.md`.~~ Done — `google-services.json` was re-downloaded after creation and now includes `project_info.firebase_url`; rules are published.
 7. ~~**Republish the Firestore rules from `README.md`.**~~ Done 2026-12-20. The old rules let only a room's creator update the room document, so `joinRoom`/`leaveRoom` (which update `participantIds`) were denied for everyone else.
-8. **Redeploy `hosting/`** (`firebase deploy --only hosting` from `hosting/`) so the live `assetlinks.json` has the debug signing SHA-256 added on 2026-12-20; then invite links open the app directly. When the app is on Google Play, add Play's app signing key SHA-256 to the same list and redeploy.
+8. ~~**Deploy `hosting/` with the signing SHA-256 in `assetlinks.json`**~~ Done 2026-12-20: the join page and `assetlinks.json` (debug key of the owner's Mac) are live. A build signed by another key (another computer, or Google Play's app signing key) needs its SHA-256 added to the same list and a redeploy.
 9. ~~**Publish the Realtime Database rules from `README.md`** (the `games` rules).~~ Done 2026-12-20.
 10. ~~**Republish the Firestore rules from `README.md`** (the `users/{uid}/blocked` and `reports` rules).~~ Done 2026-12-20.
 11. Real two-device sync testing (rooms, live cursors, chat, canvas persistence) — unblocked; not yet performed.
