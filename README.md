@@ -2,7 +2,7 @@
 
 A native Android app for real-time collaborative drawing. Multiple users join a shared "room" via a room code and draw together on the same canvas, with strokes, cursors, and chat synced live through Firebase.
 
-> **Status:** in active development. Rooms, real-time drawing, live cursors, chat, host controls and PNG export are implemented — see [Project status](#project-status).
+> **Status:** in active development. Rooms, real-time drawing, live cursors, chat, host controls, PNG export and sharing are implemented — see [Project status](#project-status).
 
 ## Features
 
@@ -215,6 +215,7 @@ service firebase.storage {
 - ✅ Live cursors and in-room chat
 - ✅ Host controls — lock the canvas, kick a participant, end the session — enforced in the security rules
 - ✅ Export — render the canvas to PNG and upload it to Firebase Storage
+- ✅ Share as image — send the drawing as a PNG to any app (WhatsApp, Instagram, Gmail…) through the Android share sheet; nothing is uploaded
 - ✅ Report and block — report a participant or a chat message (stored in Firestore `reports` for review in the console); block someone to hide their strokes, cursor and messages for you
 - ✅ Firebase project set up, all rules published; Blaze plan with a budget alert
 

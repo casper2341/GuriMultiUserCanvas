@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -72,6 +75,7 @@ import com.guri.core.ui.components.ReportDialog
 import com.guri.core.ui.components.ReportTarget
 import com.guri.core.ui.components.UserCursor
 import com.guri.feature.canvas.chat.ChatPanel
+import com.guri.feature.canvas.export.shareCanvasPng
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,6 +118,16 @@ fun CanvasScreen(
         }
     }
 
+    val context = LocalContext.current
+    LaunchedEffect(uiState.imageToShare) {
+        uiState.imageToShare?.let { image ->
+            // Share first, then clear: clearing changes this effect's key, which would cancel
+            // it while the file is still being written.
+            context.shareCanvasPng(image.png, image.message)
+            viewModel.consumeImageToShare()
+        }
+    }
+
     LaunchedEffect(uiState.savedImageUrl) {
         uiState.savedImageUrl?.let {
             snackbarHostState.showSnackbar("Canvas saved")
@@ -130,7 +144,9 @@ fun CanvasScreen(
                 title = {
                     Text(
                         uiState.room?.name ?: "Canvas",
-                        style = MaterialTheme.typography.headlineSmall
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 navigationIcon = {
@@ -151,6 +167,13 @@ fun CanvasScreen(
                         Icon(
                             Icons.Filled.People,
                             contentDescription = "Participants",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = viewModel::shareCanvasImage, enabled = !uiState.isPreparingShare) {
+                        Icon(
+                            Icons.Filled.Share,
+                            contentDescription = "Share drawing",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

@@ -1,6 +1,5 @@
 package com.guri.feature.canvas
 
-import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.SavedStateHandle
@@ -24,17 +23,14 @@ import com.guri.core.model.Report
 import com.guri.core.model.Result
 import com.guri.core.ui.components.ModerationMessages
 import com.guri.core.ui.components.ModerationNotice
-import com.guri.feature.canvas.export.CanvasImageExporter
+import com.guri.feature.canvas.export.CanvasImageRenderer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 
 data class CanvasUiState(
@@ -54,12 +50,18 @@ data class CanvasUiState(
     val canvasSizePx: IntSize = IntSize.Zero,
     val isSavingImage: Boolean = false,
     val savedImageUrl: String? = null,
+    val isPreparingShare: Boolean = false,
+    /** One-shot: a rendered drawing for the screen to hand to the share sheet. */
+    val imageToShare: SharedImage? = null,
     val showClearConfirmation: Boolean = false,
     val errorMessage: String? = null,
     val wasKickedOrEnded: Boolean = false,
     val blockedUserIds: Set<String> = emptySet(),
     val moderationNotice: ModerationNotice? = null
 )
+
+/** A rendered drawing ready to share. A plain class (not data): compared by identity, so each share is new. */
+class SharedImage(val png: ByteArray, val message: String)
 
 private data class CanvasCombinedSnapshot(
     val canvasStateResult: Result<CanvasState>,
@@ -75,6 +77,7 @@ class CanvasViewModel @Inject constructor(
     private val roomRepository: RoomRepository,
     private val userRepository: UserRepository,
     private val moderationRepository: ModerationRepository,
+    private val imageRenderer: CanvasImageRenderer,
     @ApplicationScope private val applicationScope: CoroutineScope,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -329,21 +332,11 @@ class CanvasViewModel @Inject constructor(
 
     fun saveCanvasImage() {
         val state = _uiState.value
-        if (state.canvasSizePx.width <= 0 || state.canvasSizePx.height <= 0) return
+        if (state.isSavingImage || !state.canvasSizePx.hasArea()) return
 
         _uiState.value = state.copy(isSavingImage = true)
         viewModelScope.launch {
-            val bytes = withContext(Dispatchers.Default) {
-                val bitmap = CanvasImageExporter.renderPathsToBitmap(
-                    state.paths,
-                    state.canvasSizePx.width,
-                    state.canvasSizePx.height
-                )
-                ByteArrayOutputStream().use { stream ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                    stream.toByteArray()
-                }
-            }
+            val bytes = renderVisibleCanvas(state)
             when (val result = canvasRepository.saveCanvasImage(roomId, bytes)) {
                 is Result.Success -> _uiState.value = _uiState.value.copy(
                     isSavingImage = false,
@@ -357,6 +350,30 @@ class CanvasViewModel @Inject constructor(
             }
         }
     }
+
+    /** Render the drawing as it looks to this user and hand it to the screen for the share sheet. */
+    fun shareCanvasImage() {
+        val state = _uiState.value
+        if (state.isPreparingShare || !state.canvasSizePx.hasArea()) return
+
+        _uiState.value = state.copy(isPreparingShare = true)
+        viewModelScope.launch {
+            val bytes = renderVisibleCanvas(state)
+            _uiState.value = _uiState.value.copy(
+                isPreparingShare = false,
+                imageToShare = SharedImage(bytes, shareMessage(state.room?.name))
+            )
+        }
+    }
+
+    fun consumeImageToShare() {
+        _uiState.value = _uiState.value.copy(imageToShare = null)
+    }
+
+    private suspend fun renderVisibleCanvas(state: CanvasUiState): ByteArray =
+        imageRenderer.renderPng(state.paths, state.canvasSizePx.width, state.canvasSizePx.height)
+
+    private fun IntSize.hasArea() = width > 0 && height > 0
 
     fun consumeSavedImageUrl() {
         _uiState.value = _uiState.value.copy(savedImageUrl = null)
@@ -466,3 +483,8 @@ class CanvasViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(moderationNotice = null)
     }
 }
+
+/** The text sent along with a shared drawing. */
+internal fun shareMessage(roomName: String?): String =
+    if (roomName.isNullOrBlank()) "Look what we drew on Guri Canvas!"
+    else "Look what we drew in \u201C$roomName\u201D on Guri Canvas!"

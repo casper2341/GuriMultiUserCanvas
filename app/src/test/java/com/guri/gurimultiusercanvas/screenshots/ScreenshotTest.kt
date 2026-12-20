@@ -33,6 +33,7 @@ import com.guri.feature.auth.AuthViewModel
 import com.guri.feature.auth.SignInScreen
 import com.guri.feature.canvas.CanvasScreen
 import com.guri.feature.canvas.CanvasViewModel
+import com.guri.feature.canvas.export.CanvasImageRenderer
 import com.guri.feature.room.create.CreateRoomScreen
 import com.guri.feature.room.create.CreateRoomViewModel
 import com.guri.feature.room.join.JoinRoomScreen
@@ -158,9 +159,15 @@ class ScreenshotTest {
         roomRepository(),
         FakeUserRepository(Result.success(if (userId == "me") guri else User(id = userId, name = "Ana"))),
         FakeModerationRepository(),
+        NoImageRenderer,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
+
+    /** Screenshots never save or share, so nothing is ever rendered. */
+    private object NoImageRenderer : CanvasImageRenderer {
+        override suspend fun renderPng(paths: List<DrawPath>, width: Int, height: Int) = ByteArray(0)
+    }
 
     private fun lobbyViewModel(
         userId: String,

@@ -31,6 +31,7 @@ class FakeCanvasRepository : CanvasRepository {
     val removedCursors = mutableListOf<Pair<String, String>>()
     val sentMessages = mutableListOf<ChatMessage>()
     val undoCalls = mutableListOf<Pair<String, String>>()
+    val savedImages = mutableListOf<Pair<String, ByteArray>>()
     val redoCalls = mutableListOf<Pair<String, String>>()
     val clearedRooms = mutableListOf<String>()
 
@@ -84,6 +85,8 @@ class FakeCanvasRepository : CanvasRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun saveCanvasImage(roomId: String, imageBytes: ByteArray): Result<String> =
-        Result.success("https://example.invalid/$roomId.png")
+    override suspend fun saveCanvasImage(roomId: String, imageBytes: ByteArray): Result<String> {
+        savedImages += roomId to imageBytes
+        return Result.success("https://example.invalid/$roomId.png")
+    }
 }

@@ -1,6 +1,7 @@
 package com.guri.feature.canvas
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.SavedStateHandle
 import com.guri.core.common.AppConstants
 import com.guri.core.model.BlockedUser
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +37,7 @@ class CanvasViewModelTest {
     private val roomRepository = FakeRoomRepository()
     private val userRepository = FakeUserRepository() // signed in as "me" / "Me"
     private val moderationRepository = FakeModerationRepository()
+    private val imageRenderer = FakeCanvasImageRenderer()
 
     private val me = Participant(userId = "me", roomId = "r1")
     private val other = Participant(userId = "other", roomId = "r1")
@@ -45,6 +48,7 @@ class CanvasViewModelTest {
         roomRepository,
         userRepository,
         moderationRepository,
+        imageRenderer,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
@@ -430,6 +434,67 @@ class CanvasViewModelTest {
         viewModel.blockUser("other", "Ana")
 
         assertEquals("other", viewModel.uiState.value.moderationNotice?.undoBlockUserId)
+    }
+
+    // ---- Saving and sharing the drawing ----
+
+    @Test
+    fun shareCanvasImage_rendersWhatIsVisibleAndOffersIt() {
+        val mine = DrawPath(id = "p1", roomId = "r1", userId = "me")
+        val blocked = DrawPath(id = "p2", roomId = "r1", userId = "other")
+        canvasRepository.canvasState.value = Result.success(CanvasState(paths = listOf(mine, blocked)))
+        roomRepository.room.value = Result.success(DrawRoom(id = "r1", name = "Sketch"))
+        moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
+        val viewModel = createViewModel()
+        viewModel.onCanvasSizeChanged(IntSize(400, 600))
+
+        viewModel.shareCanvasImage()
+
+        assertEquals(Triple(listOf(mine), 400, 600), imageRenderer.calls.single())
+        val shared = viewModel.uiState.value.imageToShare
+        assertSame(imageRenderer.png, shared?.png)
+        assertEquals(shareMessage("Sketch"), shared?.message)
+        assertFalse(viewModel.uiState.value.isPreparingShare)
+    }
+
+    @Test
+    fun shareCanvasImage_beforeTheCanvasHasASize_doesNothing() {
+        val viewModel = createViewModel()
+
+        viewModel.shareCanvasImage()
+
+        assertTrue(imageRenderer.calls.isEmpty())
+        assertNull(viewModel.uiState.value.imageToShare)
+    }
+
+    @Test
+    fun consumeImageToShare_clearsIt() {
+        val viewModel = createViewModel()
+        viewModel.onCanvasSizeChanged(IntSize(400, 600))
+        viewModel.shareCanvasImage()
+
+        viewModel.consumeImageToShare()
+
+        assertNull(viewModel.uiState.value.imageToShare)
+    }
+
+    @Test
+    fun shareMessage_namesTheRoomWhenThereIsOne() {
+        assertEquals("Look what we drew in \u201CSketch\u201D on Guri Canvas!", shareMessage("Sketch"))
+        assertEquals("Look what we drew on Guri Canvas!", shareMessage(null))
+        assertEquals("Look what we drew on Guri Canvas!", shareMessage(" "))
+    }
+
+    @Test
+    fun saveCanvasImage_uploadsTheRenderedPng() {
+        val viewModel = createViewModel()
+        viewModel.onCanvasSizeChanged(IntSize(400, 600))
+
+        viewModel.saveCanvasImage()
+
+        assertSame(imageRenderer.png, canvasRepository.savedImages.single().second)
+        assertEquals("r1", canvasRepository.savedImages.single().first)
+        assertFalse(viewModel.uiState.value.isSavingImage)
     }
 
     private fun clear(viewModel: CanvasViewModel) {
