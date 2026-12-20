@@ -67,7 +67,7 @@ This app requires a Firebase project for authentication, real-time sync, and sto
 
 #### Security rules
 
-**Firestore rules:** (Updated again on 2026-12-20 for reporting and blocking: the `blocked` and `reports` rules below are **not yet published** — paste the whole block into the console. The earlier join/leave update is published.)
+**Firestore rules:** (Done — published to the console, including the `blocked` and `reports` rules for reporting and blocking)
 ```
 rules_version = '2';
 service cloud.firestore {
