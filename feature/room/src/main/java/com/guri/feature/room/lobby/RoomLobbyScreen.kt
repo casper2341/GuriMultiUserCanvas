@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
@@ -67,6 +68,22 @@ fun RoomLobbyScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
     var showInvite by remember { mutableStateOf(false) }
+    var showStartGame by remember { mutableStateOf(false) }
+
+    // A game just started: everyone in the lobby goes to the canvas to play.
+    LaunchedEffect(uiState.enterCanvasForGame) {
+        if (uiState.enterCanvasForGame) {
+            viewModel.onEnteredCanvasForGame()
+            uiState.room?.let { onEnterCanvas(it.id) }
+        }
+    }
+
+    LaunchedEffect(uiState.errorMessage) {
+        uiState.errorMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeError()
+        }
+    }
     val scope = rememberCoroutineScope()
 
     ModerationNoticeEffect(
@@ -196,6 +213,14 @@ fun RoomLobbyScreen(
                 }
             }
 
+            GameCard(
+                isGameRunning = uiState.isGameRunning,
+                isHost = uiState.isAdmin,
+                canStart = uiState.canStartGame,
+                onJoinGame = { uiState.room?.let { onEnterCanvas(it.id) } },
+                onStartGame = { showStartGame = true }
+            )
+
             Text(
                 text = "Participants (${uiState.participants.size}/" +
                     "${uiState.room?.maxParticipants ?: AppConstants.MAX_ROOM_PARTICIPANTS})",
@@ -239,6 +264,17 @@ fun RoomLobbyScreen(
         }
     }
 
+    if (showStartGame) {
+        StartGameDialog(
+            playerCount = uiState.participants.size,
+            onDismiss = { showStartGame = false },
+            onStart = { rounds ->
+                showStartGame = false
+                viewModel.startGame(rounds)
+            }
+        )
+    }
+
     val invitedRoom = uiState.room
     if (showInvite && invitedRoom != null) {
         InviteDialog(
@@ -258,5 +294,58 @@ fun RoomLobbyScreen(
                 reportTarget = null
             }
         )
+    }
+}
+
+/**
+ * "Guess the drawing": the host starts it from here; while it's on, everyone can jump in.
+ * Guests see nothing until a game is running.
+ */
+@Composable
+private fun GameCard(
+    isGameRunning: Boolean,
+    isHost: Boolean,
+    canStart: Boolean,
+    onJoinGame: () -> Unit,
+    onStartGame: () -> Unit
+) {
+    if (!isGameRunning && !isHost) return
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.Extension,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 8.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Guess the drawing", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        isGameRunning -> "A game is on!"
+                        canStart -> "Take turns drawing a secret word"
+                        else -> "Needs at least 2 players"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (isGameRunning) {
+                FilledTonalButton(onClick = onJoinGame) { Text("Join game") }
+            } else {
+                FilledTonalButton(onClick = onStartGame, enabled = canStart) { Text("Play") }
+            }
+        }
     }
 }

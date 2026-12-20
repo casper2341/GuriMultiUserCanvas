@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.guri.core.common.game.GuessGame
 import com.guri.core.model.BlockedUser
 import com.guri.core.model.CanvasState
 import com.guri.core.model.ChatMessage
@@ -21,10 +22,12 @@ import com.guri.core.model.CursorPosition
 import com.guri.core.model.DrawPath
 import com.guri.core.model.DrawPath.ToolType
 import com.guri.core.model.DrawRoom
+import com.guri.core.model.GameState
 import com.guri.core.model.Participant
 import com.guri.core.model.Result
 import com.guri.core.model.User
 import com.guri.core.testing.FakeCanvasRepository
+import com.guri.core.testing.FakeGameRepository
 import com.guri.core.testing.FakeModerationRepository
 import com.guri.core.testing.FakeRoomRepository
 import com.guri.core.testing.FakeUserRepository
@@ -42,6 +45,7 @@ import com.guri.feature.room.lobby.RoomLobbyScreen
 import com.guri.feature.room.lobby.RoomLobbyViewModel
 import com.guri.gurimultiusercanvas.HomeScreen
 import com.guri.gurimultiusercanvas.ui.theme.GuriMultiUserCanvasTheme
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Rule
 import org.junit.Test
@@ -85,13 +89,15 @@ class ScreenshotTest {
         participantIds = listOf("me", "ana", "sam")
     )
 
+    private val game = FakeGameRepository()
+
     private fun roomRepository() = FakeRoomRepository().apply {
         this.room.value = Result.success(this@ScreenshotTest.room)
         participants.value = Result.success(listOf(host, ana, sam))
     }
 
-    private fun canvasRepository() = FakeCanvasRepository().apply {
-        canvasState.value = Result.success(CanvasState(roomId = "r1", paths = sampleDrawing()))
+    private fun canvasRepository(paths: List<DrawPath> = sampleDrawing()) = FakeCanvasRepository().apply {
+        canvasState.value = Result.success(CanvasState(roomId = "r1", paths = paths))
         cursors.value = Result.success(
             listOf(
                 CursorPosition(roomId = "r1", userId = "ana", userName = "Ana", x = 860f, y = 1120f, color = ana.color),
@@ -154,11 +160,12 @@ class ScreenshotTest {
     @OptIn(ExperimentalRoborazziApi::class)
     private fun shootScreen(name: String) = captureScreenRoboImage("build/screenshots/$name.png")
 
-    private fun canvasViewModel(userId: String = "me") = CanvasViewModel(
-        canvasRepository(),
+    private fun canvasViewModel(userId: String = "me", paths: List<DrawPath> = sampleDrawing()) = CanvasViewModel(
+        canvasRepository(paths),
         roomRepository(),
         FakeUserRepository(Result.success(if (userId == "me") guri else User(id = userId, name = "Ana"))),
         FakeModerationRepository(),
+        game,
         NoImageRenderer,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
@@ -176,6 +183,7 @@ class ScreenshotTest {
         roomRepository(),
         FakeUserRepository(Result.success(User(id = userId))),
         moderation,
+        game,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
@@ -296,6 +304,62 @@ class ScreenshotTest {
         composeRule.onNodeWithText("Invite friends").performClick()
         composeRule.waitForIdle()
         shootScreen("17_lobby_invite")
+    }
+
+    // ---- Guess the drawing ----
+    // The screen's game clock ticks with the real time, so phases end relative to it.
+
+    private val gamePlayers = listOf("me" to "Guri", "ana" to "Ana", "sam" to "Sam")
+
+    @Test
+    fun s18_gameChoosingAWord() {
+        game.game.value = Result.success(
+            GuessGame.newGame(gamePlayers, rounds = 2, now = System.currentTimeMillis())
+        )
+        val viewModel = canvasViewModel(paths = emptyList()).apply { wordRandom = Random(4) }
+        show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
+        shoot("18_game_choosing")
+    }
+
+    @Test
+    fun s19_gameGuessing() {
+        val start = GuessGame.newGame(gamePlayers, rounds = 2, now = 0L)
+        val anaDraws = start.copy(turn = 1, drawerId = "ana", drawers = mapOf("t0" to "me", "t1" to "ana"))
+        game.game.value = Result.success(
+            GuessGame.wordChosen("r1", anaDraws, "house", now = System.currentTimeMillis() - 38_000L)
+                .copy(guesses = mapOf("t1" to mapOf("sam" to 1L)))
+        )
+        // Without the sample's caption, which would give the word away.
+        val viewModel = canvasViewModel(paths = sampleDrawing().filter { it.toolType != ToolType.TEXT })
+        show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
+        shoot("19_game_guessing")
+    }
+
+    @Test
+    fun s20_gameResults() {
+        val finished = GuessGame.newGame(gamePlayers, rounds = 1, now = 0L).copy(
+            status = GameState.Status.FINISHED,
+            turn = 3,
+            drawers = mapOf("t0" to "me", "t1" to "ana", "t2" to "sam"),
+            guesses = mapOf(
+                "t0" to mapOf("ana" to 1L, "sam" to 2L),
+                "t1" to mapOf("me" to 1L, "sam" to 2L),
+                "t2" to mapOf("ana" to 1L)
+            )
+        )
+        game.game.value = Result.success(finished)
+        val viewModel = canvasViewModel()
+        show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
+        shoot("20_game_results")
+    }
+
+    @Test
+    fun s21_lobbyStartGame() {
+        val viewModel = lobbyViewModel("me")
+        show { RoomLobbyScreen(onEnterCanvas = {}, onLeaveRoom = {}, viewModel = viewModel) }
+        composeRule.onNodeWithText("Play").performClick()
+        composeRule.waitForIdle()
+        shootScreen("21_lobby_start_game")
     }
 
     // No screenshot of the report dialog: under Robolectric a text field inside a dialog never

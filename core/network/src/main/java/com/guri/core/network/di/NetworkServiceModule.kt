@@ -1,10 +1,12 @@
 package com.guri.core.network.di
 
 import com.guri.core.network.service.CanvasNetworkService
+import com.guri.core.network.service.GameNetworkService
 import com.guri.core.network.service.ModerationNetworkService
 import com.guri.core.network.service.RoomNetworkService
 import com.guri.core.network.service.UserNetworkService
 import com.guri.core.network.service.impl.CanvasNetworkServiceImpl
+import com.guri.core.network.service.impl.GameNetworkServiceImpl
 import com.guri.core.network.service.impl.ModerationNetworkServiceImpl
 import com.guri.core.network.service.impl.RoomNetworkServiceImpl
 import com.guri.core.network.service.impl.UserNetworkServiceImpl
@@ -29,6 +31,10 @@ abstract class NetworkServiceModule {
     @Binds
     @Singleton
     abstract fun bindCanvasNetworkService(impl: CanvasNetworkServiceImpl): CanvasNetworkService
+
+    @Binds
+    @Singleton
+    abstract fun bindGameNetworkService(impl: GameNetworkServiceImpl): GameNetworkService
 
     @Binds
     @Singleton

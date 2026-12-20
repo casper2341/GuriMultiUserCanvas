@@ -3,15 +3,17 @@ package com.guri.feature.room.lobby
 import androidx.lifecycle.SavedStateHandle
 import com.guri.core.model.BlockedUser
 import com.guri.core.model.DrawRoom
+import com.guri.core.model.GameState
 import com.guri.core.model.Participant
 import com.guri.core.model.Report
 import com.guri.core.model.Result
-import com.guri.core.ui.components.ModerationMessages
-import com.guri.core.ui.components.ModerationNotice
+import com.guri.core.testing.FakeGameRepository
 import com.guri.core.testing.FakeModerationRepository
 import com.guri.core.testing.FakeRoomRepository
 import com.guri.core.testing.FakeUserRepository
 import com.guri.core.testing.MainDispatcherRule
+import com.guri.core.ui.components.ModerationMessages
+import com.guri.core.ui.components.ModerationNotice
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +30,7 @@ class RoomLobbyViewModelTest {
     private val roomRepository = FakeRoomRepository()
     private val userRepository = FakeUserRepository() // signed in as "me"
     private val moderationRepository = FakeModerationRepository()
+    private val gameRepository = FakeGameRepository()
 
     private val me = Participant(userId = "me", roomId = "r1")
     private val other = Participant(userId = "other", roomId = "r1")
@@ -37,6 +40,7 @@ class RoomLobbyViewModelTest {
         roomRepository,
         userRepository,
         moderationRepository,
+        gameRepository,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
@@ -282,5 +286,101 @@ class RoomLobbyViewModelTest {
         viewModel.consumeModerationNotice()
 
         assertNull(viewModel.uiState.value.moderationNotice)
+    }
+
+    // ---- Guess the drawing ----
+
+    private fun hostWithGuest() {
+        roomRepository.room.value = Result.success(DrawRoom(id = "r1", creatorId = "me"))
+        roomRepository.participants.value = Result.success(
+            listOf(me.copy(userName = "Me", joinedAt = 1L), other.copy(userName = "Ana", joinedAt = 2L))
+        )
+    }
+
+    @Test
+    fun startGame_hostStartsWithEveryoneInJoinOrder() {
+        hostWithGuest()
+        gameRepository.serverTimeOffset.value = 0L
+        val viewModel = createViewModel()
+
+        viewModel.startGame(rounds = 3)
+
+        val game = gameRepository.startedGames.single()
+        assertEquals(listOf("me", "other"), game.players)
+        assertEquals(mapOf("me" to "Me", "other" to "Ana"), game.playerNames)
+        assertEquals(6, game.totalTurns)
+        assertEquals(GameState.Status.CHOOSING, game.status)
+        assertTrue(viewModel.uiState.value.isGameRunning)
+        assertTrue(viewModel.uiState.value.enterCanvasForGame)
+    }
+
+    @Test
+    fun startGame_needsTwoPlayers() {
+        roomRepository.room.value = Result.success(DrawRoom(id = "r1", creatorId = "me"))
+        roomRepository.participants.value = Result.success(listOf(me))
+        val viewModel = createViewModel()
+
+        assertFalse(viewModel.uiState.value.canStartGame)
+        viewModel.startGame(rounds = 1)
+
+        assertTrue(gameRepository.startedGames.isEmpty())
+    }
+
+    @Test
+    fun startGame_guestsCannot() {
+        roomRepository.room.value = Result.success(DrawRoom(id = "r1", creatorId = "other"))
+        roomRepository.participants.value = Result.success(listOf(me, other))
+        val viewModel = createViewModel()
+
+        viewModel.startGame(rounds = 1)
+
+        assertFalse(viewModel.uiState.value.canStartGame)
+        assertTrue(gameRepository.startedGames.isEmpty())
+    }
+
+    @Test
+    fun startGame_failureShowsAnError() {
+        hostWithGuest()
+        gameRepository.startError = IllegalStateException("offline")
+        val viewModel = createViewModel()
+
+        viewModel.startGame(rounds = 1)
+
+        assertFalse(viewModel.uiState.value.isStartingGame)
+        assertEquals(
+            "Couldn't start the game. Check your connection and try again.",
+            viewModel.uiState.value.errorMessage
+        )
+    }
+
+    @Test
+    fun aGameStartedByTheHost_sendsGuestsToTheCanvas() {
+        roomRepository.room.value = Result.success(DrawRoom(id = "r1", creatorId = "other"))
+        roomRepository.participants.value = Result.success(listOf(me, other))
+        val viewModel = createViewModel()
+        assertFalse(viewModel.uiState.value.enterCanvasForGame)
+
+        gameRepository.game.value = Result.success(GameState(gameId = "g1", players = listOf("other", "me")))
+
+        assertTrue(viewModel.uiState.value.enterCanvasForGame)
+        viewModel.onEnteredCanvasForGame()
+        assertFalse(viewModel.uiState.value.enterCanvasForGame)
+    }
+
+    @Test
+    fun aGameAlreadyOnWhenYouArrive_offersToJoinWithoutMovingYou() {
+        gameRepository.game.value = Result.success(GameState(gameId = "g1"))
+        val viewModel = createViewModel()
+
+        assertTrue(viewModel.uiState.value.isGameRunning)
+        assertFalse(viewModel.uiState.value.enterCanvasForGame)
+    }
+
+    @Test
+    fun aFinishedGame_isNotRunning() {
+        gameRepository.game.value = Result.success(GameState(gameId = "g1", status = GameState.Status.FINISHED))
+        val viewModel = createViewModel()
+
+        assertFalse(viewModel.uiState.value.isGameRunning)
     }
 }

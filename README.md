@@ -12,6 +12,7 @@ A native Android app for real-time collaborative drawing. Multiple users join a 
 - Chat messaging between participants
 - Admin controls for room moderation
 - Undo/redo functionality
+- Guess the drawing: a turn-based party game on the shared canvas
 - Canvas saving and exporting
 
 ## Tech stack
@@ -134,7 +135,7 @@ service cloud.firestore {
 }
 ```
 
-**Realtime Database rules:** (Done — published to the console)
+**Realtime Database rules:** (published to the console, **except the `games` rules added for Guess the drawing — not yet published**)
 ```
 {
   "rules": {
@@ -161,6 +162,24 @@ service cloud.firestore {
       "$roomId": {
         ".read": "auth != null",
         ".write": "auth != null"
+      }
+    },
+    "games": {
+      "$roomId": {
+        ".read": "auth != null",
+        // The host runs the game; the drawer picks and reveals their word.
+        ".write": "auth != null && (
+                    root.child('canvas').child($roomId).child('creatorId').val() == auth.uid ||
+                    data.child('drawerId').val() == auth.uid
+                  )",
+        "guesses": {
+          "$turn": {
+            "$userId": {
+              // Everyone records only their own correct guess, once.
+              ".write": "auth != null && auth.uid == $userId && !data.exists() && newData.isNumber()"
+            }
+          }
+        }
       }
     }
   }
@@ -241,6 +260,7 @@ The fingerprint is public by design (it identifies the app, it can't sign anythi
 - ✅ Host controls — lock the canvas, kick a participant, end the session — enforced in the security rules
 - ✅ Export — render the canvas to PNG and upload it to Firebase Storage
 - ✅ Invite friends — a QR code, a link and the share sheet from the lobby; a link opens the app and joins the room (after sign-in if needed). The website in `hosting/` is **not yet deployed**, see [Invite links](#invite-links-firebase-hosting)
+- ✅ Guess the drawing — a party game: the host starts it from the lobby, players take turns drawing a secret word while the rest guess in the banner or the chat, with a timer, points for fast guesses and a leaderboard. Needs the **`games` Realtime Database rules above published**
 - ✅ Share as image — send the drawing as a PNG to any app (WhatsApp, Instagram, Gmail…) through the Android share sheet, with an invite link while the room is open; nothing is uploaded
 - ✅ Report and block — report a participant or a chat message (stored in Firestore `reports` for review in the console); block someone to hide their strokes, cursor and messages for you
 - ✅ Firebase project set up, all rules published; Blaze plan with a budget alert

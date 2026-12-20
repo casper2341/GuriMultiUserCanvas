@@ -4,11 +4,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.guri.core.common.di.ApplicationScope
+import com.guri.core.common.game.GuessGame
+import com.guri.core.data.repository.GameRepository
 import com.guri.core.data.repository.ModerationRepository
 import com.guri.core.data.repository.RoomRepository
 import com.guri.core.data.repository.UserRepository
 import com.guri.core.model.BlockedUser
 import com.guri.core.model.DrawRoom
+import com.guri.core.model.GameState
 import com.guri.core.model.Participant
 import com.guri.core.model.Report
 import com.guri.core.model.Result
@@ -32,14 +35,24 @@ data class RoomLobbyUiState(
     val wasKicked: Boolean = false,
     val roomEnded: Boolean = false,
     val blockedUserIds: Set<String> = emptySet(),
-    val moderationNotice: ModerationNotice? = null
-)
+    val moderationNotice: ModerationNotice? = null,
+    /** A "Guess the drawing" game is being played on the canvas. */
+    val isGameRunning: Boolean = false,
+    val isStartingGame: Boolean = false,
+    /** One-shot: a game just started, so go to the canvas to play. */
+    val enterCanvasForGame: Boolean = false,
+    val errorMessage: String? = null
+) {
+    val canStartGame: Boolean
+        get() = isAdmin && room != null && participants.size >= GuessGame.MIN_PLAYERS && !isStartingGame
+}
 
 @HiltViewModel
 class RoomLobbyViewModel @Inject constructor(
     private val roomRepository: RoomRepository,
     private val userRepository: UserRepository,
     private val moderationRepository: ModerationRepository,
+    private val gameRepository: GameRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -59,7 +72,19 @@ class RoomLobbyViewModel @Inject constructor(
     // declared below init would be reset to empty once init has run.
     private var blockedNames: Map<String, String> = emptyMap()
 
+    // The game, if any, that was already there when the lobby opened: only a game that starts
+    // after that sends everyone to the canvas.
+    private var gameSeen = false
+    private var knownGameId: String? = null
+    private var serverTimeOffset = 0L
+
     init {
+        viewModelScope.launch { gameRepository.observeServerTimeOffset().collect { serverTimeOffset = it } }
+        viewModelScope.launch {
+            gameRepository.observeGame(roomId).collect { result ->
+                if (result is Result.Success) onGameChanged(result.data)
+            }
+        }
         viewModelScope.launch {
             val userResult = userRepository.getCurrentUser()
             val userId = (userResult as? Result.Success)?.data?.id.orEmpty()
@@ -113,6 +138,45 @@ class RoomLobbyViewModel @Inject constructor(
         viewModelScope.launch {
             roomRepository.kickParticipant(roomId, participantId)
         }
+    }
+
+    /**
+     * The host starts "Guess the drawing" with everyone here, in the order they joined. Everyone
+     * in the lobby is taken to the canvas, the host too.
+     */
+    fun startGame(rounds: Int) {
+        val state = _uiState.value
+        if (!state.canStartGame) return
+        val players = state.participants.sortedBy { it.joinedAt }.map { it.userId to it.userName }
+        val safeRounds = rounds.coerceIn(GuessGame.ROUND_CHOICES.first(), GuessGame.ROUND_CHOICES.last())
+        val game = GuessGame.newGame(players, safeRounds, System.currentTimeMillis() + serverTimeOffset)
+        _uiState.value = state.copy(isStartingGame = true)
+        viewModelScope.launch {
+            val result = gameRepository.startGame(roomId, game)
+            _uiState.value = _uiState.value.copy(
+                isStartingGame = false,
+                errorMessage = (result as? Result.Error)?.let { "Couldn't start the game. Check your connection and try again." }
+            )
+        }
+    }
+
+    fun onEnteredCanvasForGame() {
+        _uiState.value = _uiState.value.copy(enterCanvasForGame = false)
+    }
+
+    fun consumeError() {
+        _uiState.value = _uiState.value.copy(errorMessage = null)
+    }
+
+    private fun onGameChanged(game: GameState?) {
+        val running = game != null && game.status != GameState.Status.FINISHED
+        val isNew = running && gameSeen && game?.gameId != knownGameId
+        gameSeen = true
+        knownGameId = game?.gameId
+        _uiState.value = _uiState.value.copy(
+            isGameRunning = running,
+            enterCanvasForGame = _uiState.value.enterCanvasForGame || isNew
+        )
     }
 
     private fun onBlockedUsersChanged(blockedUserIds: Set<String>) {

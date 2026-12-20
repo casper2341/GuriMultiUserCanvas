@@ -1,10 +1,12 @@
 package com.guri.core.data.di
 
 import com.guri.core.data.repository.CanvasRepository
+import com.guri.core.data.repository.GameRepository
 import com.guri.core.data.repository.ModerationRepository
 import com.guri.core.data.repository.RoomRepository
 import com.guri.core.data.repository.UserRepository
 import com.guri.core.data.repository.impl.CanvasRepositoryImpl
+import com.guri.core.data.repository.impl.GameRepositoryImpl
 import com.guri.core.data.repository.impl.ModerationRepositoryImpl
 import com.guri.core.data.repository.impl.RoomRepositoryImpl
 import com.guri.core.data.repository.impl.UserRepositoryImpl
@@ -29,6 +31,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     abstract fun bindCanvasRepository(impl: CanvasRepositoryImpl): CanvasRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindGameRepository(impl: GameRepositoryImpl): GameRepository
 
     @Binds
     @Singleton

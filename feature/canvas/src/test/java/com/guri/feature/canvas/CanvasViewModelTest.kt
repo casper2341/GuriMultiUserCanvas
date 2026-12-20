@@ -4,6 +4,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.SavedStateHandle
 import com.guri.core.common.AppConstants
+import com.guri.core.common.game.GameWords
+import com.guri.core.common.game.GuessGame
 import com.guri.core.model.BlockedUser
 import com.guri.core.model.CanvasState
 import com.guri.core.model.ChatMessage
@@ -11,10 +13,12 @@ import com.guri.core.model.CursorPosition
 import com.guri.core.model.DrawAction
 import com.guri.core.model.DrawPath
 import com.guri.core.model.DrawRoom
+import com.guri.core.model.GameState
 import com.guri.core.model.Participant
 import com.guri.core.model.Report
 import com.guri.core.model.Result
 import com.guri.core.testing.FakeCanvasRepository
+import com.guri.core.testing.FakeGameRepository
 import com.guri.core.testing.FakeModerationRepository
 import com.guri.core.testing.FakeRoomRepository
 import com.guri.core.testing.FakeUserRepository
@@ -38,6 +42,7 @@ class CanvasViewModelTest {
     private val userRepository = FakeUserRepository() // signed in as "me" / "Me"
     private val moderationRepository = FakeModerationRepository()
     private val imageRenderer = FakeCanvasImageRenderer()
+    private val gameRepository = FakeGameRepository()
 
     private val me = Participant(userId = "me", roomId = "r1")
     private val other = Participant(userId = "other", roomId = "r1")
@@ -48,6 +53,7 @@ class CanvasViewModelTest {
         roomRepository,
         userRepository,
         moderationRepository,
+        gameRepository,
         imageRenderer,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
@@ -509,6 +515,260 @@ class CanvasViewModelTest {
         assertSame(imageRenderer.png, canvasRepository.savedImages.single().second)
         assertEquals("r1", canvasRepository.savedImages.single().first)
         assertFalse(viewModel.uiState.value.isSavingImage)
+    }
+
+    // ---- Guess the drawing ----
+
+    /** A two-player game at t=0: "me" draws first, then "other". */
+    private fun newGame(): GameState = GuessGame.newGame(listOf("me" to "Me", "other" to "Ana"), rounds = 1, now = 0L)
+
+    private fun drawingGame(drawer: String = "other", word: String = "cat"): GameState {
+        val game = newGame()
+        val turn = if (drawer == "me") 0 else 1
+        return GuessGame.wordChosen("r1", game.copy(turn = turn, drawerId = drawer), word, now = 1_000L)
+    }
+
+    private fun inGame(game: GameState, host: String = "me") {
+        roomRepository.room.value = Result.success(DrawRoom(id = "r1", creatorId = host))
+        roomRepository.participants.value = Result.success(listOf(me, other))
+        gameRepository.game.value = Result.success(game)
+    }
+
+    @Test
+    fun choosing_theDrawerIsOfferedThreeWords_andNobodyCanDrawYet() {
+        inGame(newGame())
+        val viewModel = createViewModel()
+
+        val state = viewModel.uiState.value
+        assertEquals(GuessGame.WORD_CHOICES, state.wordChoices.toSet().size)
+        assertTrue(GameWords.ALL.containsAll(state.wordChoices))
+        assertTrue(state.isMyTurnToDraw)
+        assertFalse(state.canDrawInGame)
+    }
+
+    @Test
+    fun choosing_someoneElsesTurn_offersNoWords() {
+        inGame(newGame().copy(drawerId = "other"))
+        val viewModel = createViewModel()
+
+        assertTrue(viewModel.uiState.value.wordChoices.isEmpty())
+    }
+
+    @Test
+    fun chooseWord_startsDrawingWithOnlyAHashOfTheWord() {
+        inGame(newGame())
+        val viewModel = createViewModel()
+        viewModel.onClockTick(5_000L)
+        val word = viewModel.uiState.value.wordChoices.first()
+
+        viewModel.chooseWord(word)
+
+        val state = viewModel.uiState.value
+        val game = state.game!!
+        assertEquals(GameState.Status.DRAWING, game.status)
+        assertEquals(GuessGame.hash("r1", 0, word), game.wordHash)
+        assertEquals(GuessGame.pattern(word), game.wordPattern)
+        assertEquals(5_000L + GuessGame.DRAW_MILLIS, game.phaseEndsAt)
+        assertEquals(word, state.myWord)
+        assertTrue(state.wordChoices.isEmpty())
+        assertTrue(state.canDrawInGame)
+    }
+
+    @Test
+    fun chooseWord_aWordThatWasNotOffered_isIgnored() {
+        inGame(newGame())
+        val viewModel = createViewModel()
+
+        viewModel.chooseWord("definitely not offered")
+
+        assertEquals(GameState.Status.CHOOSING, viewModel.uiState.value.game?.status)
+        assertTrue(gameRepository.updates.isEmpty())
+    }
+
+    @Test
+    fun guessing_aCorrectGuessIsRecordedAndAnnouncedButNotSent() {
+        inGame(drawingGame(drawer = "other", word = "ice cream"))
+        val viewModel = createViewModel()
+        viewModel.onClockTick(2_000L)
+
+        viewModel.sendChatMessage("Ice-cream!")
+
+        assertEquals(listOf(Triple(1, "me", 2_000L)), gameRepository.recordedGuesses)
+        val sent = canvasRepository.sentMessages.single()
+        assertEquals(ChatMessage.MessageType.SYSTEM, sent.type)
+        assertEquals("Me guessed the word!", sent.message)
+        assertEquals("ice cream", viewModel.uiState.value.myCorrectGuess)
+    }
+
+    @Test
+    fun guessing_aWrongGuessIsAnOrdinaryChatMessage() {
+        inGame(drawingGame(drawer = "other", word = "cat"))
+        val viewModel = createViewModel()
+
+        viewModel.sendChatMessage("is it a dog?")
+
+        assertTrue(gameRepository.recordedGuesses.isEmpty())
+        assertEquals("is it a dog?", canvasRepository.sentMessages.single().message)
+        assertEquals(ChatMessage.MessageType.TEXT, canvasRepository.sentMessages.single().type)
+    }
+
+    @Test
+    fun guessing_onceYouKnowTheWordYouCannotLeakIt() {
+        inGame(drawingGame(drawer = "other", word = "cat"))
+        val viewModel = createViewModel()
+        viewModel.sendChatMessage("cat")
+        canvasRepository.sentMessages.clear()
+
+        viewModel.sendChatMessage("the answer is CAT")
+
+        assertTrue(canvasRepository.sentMessages.isEmpty())
+        assertEquals(NO_SPOILERS, viewModel.uiState.value.errorMessage)
+        assertEquals(1, gameRepository.recordedGuesses.size)
+    }
+
+    @Test
+    fun drawer_cannotSayOrWriteTheWord() {
+        inGame(newGame())
+        val viewModel = createViewModel()
+        val word = viewModel.uiState.value.wordChoices.first()
+        viewModel.chooseWord(word)
+
+        viewModel.sendChatMessage("hint: $word")
+        assertTrue(canvasRepository.sentMessages.isEmpty())
+        assertEquals(NO_SPOILERS, viewModel.uiState.value.errorMessage)
+
+        viewModel.onTextRequested(Offset(10f, 10f))
+        viewModel.onTextConfirmed(word.uppercase())
+        assertTrue(canvasRepository.addedPaths.isEmpty())
+        assertEquals(NO_WRITING_THE_WORD, viewModel.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun guessers_cannotDraw() {
+        inGame(drawingGame(drawer = "other"))
+        val viewModel = createViewModel()
+
+        viewModel.onPathDrawn(listOf(DrawPath.Point(1f, 1f), DrawPath.Point(2f, 2f)))
+
+        assertFalse(viewModel.uiState.value.canDrawInGame)
+        assertTrue(canvasRepository.addedPaths.isEmpty())
+    }
+
+    @Test
+    fun host_endsTheTurnWhenTimeRunsOut() {
+        val game = drawingGame(drawer = "other")
+        inGame(game, host = "me")
+        val viewModel = createViewModel()
+
+        viewModel.onClockTick(game.phaseEndsAt - 1)
+        assertEquals(GameState.Status.DRAWING, viewModel.uiState.value.game?.status)
+
+        viewModel.onClockTick(game.phaseEndsAt)
+        assertEquals(GameState.Status.ROUND_OVER, viewModel.uiState.value.game?.status)
+    }
+
+    @Test
+    fun guest_neverMovesTheGameOn() {
+        val game = drawingGame(drawer = "me")
+        inGame(game, host = "other")
+        val viewModel = createViewModel()
+
+        viewModel.onClockTick(game.phaseEndsAt + 60_000L)
+
+        assertTrue(gameRepository.updates.isEmpty())
+    }
+
+    @Test
+    fun host_usesTheServerClock() {
+        val game = drawingGame(drawer = "other")
+        inGame(game, host = "me")
+        gameRepository.serverTimeOffset.value = 500L
+        val viewModel = createViewModel()
+
+        viewModel.onClockTick(game.phaseEndsAt - 500L)
+
+        assertEquals(GameState.Status.ROUND_OVER, viewModel.uiState.value.game?.status)
+    }
+
+    @Test
+    fun gameSecondsLeft_roundsUp() {
+        inGame(drawingGame(drawer = "other"))
+        val viewModel = createViewModel()
+
+        viewModel.onClockTick(1_000L + GuessGame.DRAW_MILLIS - 1_500L)
+
+        assertEquals(2, viewModel.uiState.value.gameSecondsLeft)
+    }
+
+    @Test
+    fun drawer_revealsTheWordWhenTheTurnEnds() {
+        inGame(newGame(), host = "other")
+        val viewModel = createViewModel()
+        val word = viewModel.uiState.value.wordChoices.first()
+        viewModel.chooseWord(word)
+        val drawing = viewModel.uiState.value.game!!
+
+        gameRepository.game.value = Result.success(drawing.copy(status = GameState.Status.ROUND_OVER))
+
+        assertEquals(word, viewModel.uiState.value.game?.revealedWord)
+    }
+
+    @Test
+    fun host_clearsTheCanvasOncePerTurn() {
+        inGame(newGame(), host = "me")
+        val viewModel = createViewModel()
+        viewModel.onClockTick(1_000L)
+        viewModel.onClockTick(1_500L)
+        assertEquals(listOf("r1"), canvasRepository.clearedRooms)
+
+        gameRepository.game.value = Result.success(newGame().copy(turn = 1, drawerId = "other"))
+
+        assertEquals(listOf("r1", "r1"), canvasRepository.clearedRooms)
+    }
+
+    @Test
+    fun guest_neverClearsTheCanvas() {
+        inGame(newGame(), host = "other")
+        val viewModel = createViewModel()
+        viewModel.onClockTick(1_000L)
+
+        assertTrue(canvasRepository.clearedRooms.isEmpty())
+    }
+
+    @Test
+    fun playAgain_hostRestartsWithEveryoneHere() {
+        inGame(newGame().copy(status = GameState.Status.FINISHED), host = "me")
+        val viewModel = createViewModel()
+
+        viewModel.playAgain()
+
+        val restarted = gameRepository.startedGames.single()
+        assertEquals(listOf("me", "other"), restarted.players)
+        assertEquals(2, restarted.totalTurns)
+        assertEquals(GameState.Status.CHOOSING, viewModel.uiState.value.game?.status)
+    }
+
+    @Test
+    fun endGame_isForTheHostOnly() {
+        inGame(newGame().copy(status = GameState.Status.FINISHED), host = "other")
+        val viewModel = createViewModel()
+
+        viewModel.endGame()
+        viewModel.playAgain()
+
+        assertEquals(0, gameRepository.endGameCalls)
+        assertTrue(gameRepository.startedGames.isEmpty())
+    }
+
+    @Test
+    fun leaveRoom_hostEndsTheGameToo() {
+        inGame(drawingGame(), host = "me")
+        val viewModel = createViewModel()
+
+        viewModel.leaveRoom()
+
+        assertEquals(1, gameRepository.endGameCalls)
+        assertNull(viewModel.uiState.value.game)
     }
 
     private fun clear(viewModel: CanvasViewModel) {

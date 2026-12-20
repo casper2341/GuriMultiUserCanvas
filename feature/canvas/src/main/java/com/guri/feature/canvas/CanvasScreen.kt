@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guri.core.common.AppConstants
+import com.guri.core.model.GameState
 import com.guri.core.ui.components.BrushSizePicker
 import com.guri.core.ui.components.ColorPicker
 import com.guri.core.ui.components.DrawingCanvas
@@ -76,7 +77,9 @@ import com.guri.core.ui.components.ReportTarget
 import com.guri.core.ui.components.UserCursor
 import com.guri.feature.canvas.chat.ChatPanel
 import com.guri.feature.canvas.export.shareCanvasPng
+import com.guri.feature.canvas.game.GameBanner
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +128,15 @@ fun CanvasScreen(
             // it while the file is still being written.
             context.shareCanvasPng(image.png, image.message)
             viewModel.consumeImageToShare()
+        }
+    }
+
+    // The game clock: drives the timer, and on the host's phone moves the game on.
+    val gameRunning = uiState.game != null && uiState.game?.status != GameState.Status.FINISHED
+    LaunchedEffect(gameRunning) {
+        while (gameRunning) {
+            viewModel.onClockTick(System.currentTimeMillis())
+            delay(GAME_TICK_MILLIS)
         }
     }
 
@@ -201,8 +213,30 @@ fun CanvasScreen(
                 .consumeWindowInsets(padding)
                 .imePadding()
         ) {
-            // Floating rounded "dock" holding every drawing control.
-            Card(
+            uiState.game?.let { game ->
+                GameBanner(
+                    game = game,
+                    currentUserId = uiState.currentUserId,
+                    secondsLeft = uiState.gameSecondsLeft,
+                    wordChoices = uiState.wordChoices,
+                    myWord = uiState.myWord,
+                    myCorrectGuess = uiState.myCorrectGuess,
+                    isHost = uiState.isAdmin,
+                    nameOf = { id ->
+                        game.playerNames[id]
+                            ?: uiState.participants.firstOrNull { it.userId == id }?.userName
+                            ?: "Someone"
+                    },
+                    onChooseWord = viewModel::chooseWord,
+                    onGuess = viewModel::sendChatMessage,
+                    onPlayAgain = viewModel::playAgain,
+                    onEndGame = viewModel::endGame
+                )
+            }
+
+            // Floating rounded "dock" holding every drawing control. In a game only the drawer
+            // has it: everyone else is guessing, so the canvas gets the room.
+            if (uiState.canDrawInGame || uiState.isMyTurnToDraw) Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
@@ -272,7 +306,7 @@ fun CanvasScreen(
                             onPathDrawn = viewModel::onPathDrawn,
                             onCursorPositionChanged = viewModel::onCursorMoved,
                             onTextRequested = viewModel::onTextRequested,
-                            isLocked = uiState.isLocked && !uiState.isAdmin,
+                            isLocked = (uiState.isLocked && !uiState.isAdmin) || !uiState.canDrawInGame,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .onSizeChanged { viewModel.onCanvasSizeChanged(it) }
@@ -438,3 +472,5 @@ private fun ToolbarAction(
         Icon(icon, contentDescription = description)
     }
 }
+
+private const val GAME_TICK_MILLIS = 500L

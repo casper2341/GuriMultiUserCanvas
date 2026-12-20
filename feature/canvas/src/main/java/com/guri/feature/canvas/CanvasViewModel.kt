@@ -1,6 +1,7 @@
 package com.guri.feature.canvas
 
 import androidx.compose.ui.geometry.Offset
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -8,7 +9,9 @@ import androidx.lifecycle.viewModelScope
 import com.guri.core.common.AppConstants
 import com.guri.core.common.RoomInvite
 import com.guri.core.common.di.ApplicationScope
+import com.guri.core.common.game.GuessGame
 import com.guri.core.data.repository.CanvasRepository
+import com.guri.core.data.repository.GameRepository
 import com.guri.core.data.repository.ModerationRepository
 import com.guri.core.data.repository.RoomRepository
 import com.guri.core.data.repository.UserRepository
@@ -19,6 +22,7 @@ import com.guri.core.model.CursorPosition
 import com.guri.core.model.DrawAction
 import com.guri.core.model.DrawPath
 import com.guri.core.model.DrawRoom
+import com.guri.core.model.GameState
 import com.guri.core.model.Participant
 import com.guri.core.model.Report
 import com.guri.core.model.Result
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.random.Random
 
 data class CanvasUiState(
     val currentUserId: String = "",
@@ -58,8 +63,29 @@ data class CanvasUiState(
     val errorMessage: String? = null,
     val wasKickedOrEnded: Boolean = false,
     val blockedUserIds: Set<String> = emptySet(),
-    val moderationNotice: ModerationNotice? = null
-)
+    val moderationNotice: ModerationNotice? = null,
+    /** The room's "Guess the drawing" game, or null for free drawing. */
+    val game: GameState? = null,
+    /** Server time at the last clock tick: what the game timer counts down against. */
+    val gameNow: Long = 0,
+    /** The words offered while it's my turn to choose. */
+    val wordChoices: List<String> = emptyList(),
+    /** My word, while I'm the drawer (only my phone knows it). */
+    val myWord: String? = null,
+    /** The word I guessed, once I've got it this turn. */
+    val myCorrectGuess: String? = null
+) {
+    val isMyTurnToDraw: Boolean get() = game != null && game.drawerId == currentUserId
+
+    /** During a game only the drawer draws, and only once they have a word. */
+    val canDrawInGame: Boolean
+        get() = game == null || game.status == GameState.Status.FINISHED ||
+            (game.status == GameState.Status.DRAWING && isMyTurnToDraw)
+
+    /** Seconds left in the current game phase, for the timer. */
+    val gameSecondsLeft: Int
+        get() = game?.let { ((it.phaseEndsAt - gameNow).coerceAtLeast(0) + 999).div(1000).toInt() } ?: 0
+}
 
 /** A rendered drawing ready to share. A plain class (not data): compared by identity, so each share is new. */
 class SharedImage(val png: ByteArray, val message: String)
@@ -78,6 +104,7 @@ class CanvasViewModel @Inject constructor(
     private val roomRepository: RoomRepository,
     private val userRepository: UserRepository,
     private val moderationRepository: ModerationRepository,
+    private val gameRepository: GameRepository,
     private val imageRenderer: CanvasImageRenderer,
     @ApplicationScope private val applicationScope: CoroutineScope,
     savedStateHandle: SavedStateHandle
@@ -102,6 +129,19 @@ class CanvasViewModel @Inject constructor(
     private var allCursors: List<CursorPosition> = emptyList()
     private var allChat: List<ChatMessage> = emptyList()
 
+    /** Where the drawer's word choices come from; screenshot tests seed it so the words don't change. */
+    @VisibleForTesting
+    var wordRandom: Random = Random.Default
+
+    // Game bookkeeping, each tied to "gameId:turn" so it lapses when the turn moves on.
+    private var serverTimeOffset = 0L
+    private var wordChoicesFor: String? = null
+    private var myWordFor: String? = null
+    private var myGuessFor: String? = null
+    private var revealSentFor: String? = null
+    private var canvasClearedFor: String? = null
+    private var hostStepInFlight = false
+
     private var lastCursorSentAt = 0L
     private val cursorThrottleMs = 80L
 
@@ -113,6 +153,13 @@ class CanvasViewModel @Inject constructor(
                 currentUserName = user?.name.orEmpty()
             )
             observeBlockedUsers(user?.id.orEmpty())
+            launch { gameRepository.observeServerTimeOffset().collect { serverTimeOffset = it } }
+            launch {
+                gameRepository.observeGame(roomId).collect { result ->
+                    // A failed read keeps the last known game rather than dropping out of it.
+                    if (result is Result.Success) onGameChanged(result.data)
+                }
+            }
 
             combine(
                 canvasRepository.observeCanvasState(roomId),
@@ -156,6 +203,8 @@ class CanvasViewModel @Inject constructor(
                     isAdmin = room?.creatorId == userId,
                     wasKickedOrEnded = wasKicked || (room != null && !room.isActive)
                 )
+                // The game may have arrived before we knew we're the host.
+                clearCanvasForNewTurn()
             }
         }
     }
@@ -174,6 +223,7 @@ class CanvasViewModel @Inject constructor(
 
     fun onPathDrawn(points: List<DrawPath.Point>) {
         val state = _uiState.value
+        if (!state.canDrawInGame) return
         val path = DrawPath(
             roomId = roomId,
             userId = state.currentUserId,
@@ -200,6 +250,11 @@ class CanvasViewModel @Inject constructor(
         if (offset == null || text.isBlank()) return
 
         val state = _uiState.value
+        if (!state.canDrawInGame) return
+        if (state.myWord != null && GuessGame.spoils(text, state.myWord)) {
+            _uiState.value = state.copy(errorMessage = NO_WRITING_THE_WORD)
+            return
+        }
         val path = DrawPath(
             roomId = roomId,
             userId = state.currentUserId,
@@ -294,9 +349,14 @@ class CanvasViewModel @Inject constructor(
      * request before it reached Firebase.
      */
     fun leaveRoom() {
-        val userId = _uiState.value.currentUserId
+        val state = _uiState.value
+        val userId = state.currentUserId
         if (userId.isBlank()) return
-        applicationScope.launch { roomRepository.leaveRoom(roomId, userId) }
+        applicationScope.launch {
+            // The host leaving ends the room, so their game goes with it.
+            if (state.isAdmin && state.game != null) gameRepository.endGame(roomId)
+            roomRepository.leaveRoom(roomId, userId)
+        }
     }
 
     /**
@@ -311,10 +371,29 @@ class CanvasViewModel @Inject constructor(
         super.onCleared()
     }
 
+    /**
+     * Send a chat message. During a game this is also how people guess: a correct guess is
+     * recorded instead of being sent, so it doesn't give the word away, and a message that
+     * contains the word is refused for anyone who knows it.
+     */
     fun sendChatMessage(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         val state = _uiState.value
+        val game = state.game
+        if (game != null && game.status == GameState.Status.DRAWING && !state.isMyTurnToDraw &&
+            state.myCorrectGuess == null && GuessGame.isCorrectGuess(roomId, game, trimmed)
+        ) {
+            onCorrectGuess(game, trimmed)
+            return
+        }
+        val knownWord = state.myWord ?: state.myCorrectGuess
+        if (game != null && game.status != GameState.Status.FINISHED && knownWord != null &&
+            GuessGame.spoils(trimmed, knownWord)
+        ) {
+            _uiState.value = state.copy(errorMessage = NO_SPOILERS)
+            return
+        }
         viewModelScope.launch {
             canvasRepository.addChatMessage(
                 ChatMessage(
@@ -396,6 +475,144 @@ class CanvasViewModel @Inject constructor(
 
     private inline fun <T> List<T>.withoutBlocked(blocked: Set<String>, userId: (T) -> String): List<T> =
         if (blocked.isEmpty()) this else filterNot { userId(it) in blocked }
+
+    // --- Guess the drawing ---
+
+    /**
+     * The screen calls this about twice a second during a game. It moves the timer, and on the
+     * host's phone it moves the game on when a phase runs out (there is no server code).
+     */
+    fun onClockTick(localTimeMillis: Long) {
+        _uiState.value = _uiState.value.copy(gameNow = localTimeMillis + serverTimeOffset)
+        runHostDuties()
+    }
+
+    /** The drawer picked one of the offered words. */
+    fun chooseWord(word: String) {
+        val state = _uiState.value
+        val game = state.game ?: return
+        if (game.status != GameState.Status.CHOOSING || !state.isMyTurnToDraw || word !in state.wordChoices) return
+        val key = turnKeyOf(game)
+        myWordFor = key
+        _uiState.value = state.copy(myWord = word, wordChoices = emptyList())
+        viewModelScope.launch {
+            val next = GuessGame.wordChosen(roomId, game, word, serverNow())
+            val moved = gameRepository.updateGame(roomId, game.turn, GameState.Status.CHOOSING, next)
+            if ((moved as? Result.Success)?.data != true && myWordFor == key) {
+                // Time ran out first, or the write failed: the turn has gone to the next player.
+                myWordFor = null
+                _uiState.value = _uiState.value.copy(myWord = null, errorMessage = TOO_LATE_TO_CHOOSE)
+            }
+        }
+    }
+
+    /** The host starts another game with whoever is in the room now, the same number of rounds. */
+    fun playAgain() {
+        val state = _uiState.value
+        val game = state.game ?: return
+        if (!state.isAdmin) return
+        val players = state.participants.sortedBy { it.joinedAt }.map { it.userId to it.userName }
+        if (players.size < GuessGame.MIN_PLAYERS) {
+            _uiState.value = state.copy(errorMessage = NEEDS_MORE_PLAYERS)
+            return
+        }
+        val rounds = (game.totalTurns / game.players.size.coerceAtLeast(1)).coerceAtLeast(1)
+        viewModelScope.launch { gameRepository.startGame(roomId, GuessGame.newGame(players, rounds, serverNow())) }
+    }
+
+    /** The host ends the game: back to free drawing. */
+    fun endGame() {
+        if (!_uiState.value.isAdmin) return
+        viewModelScope.launch { gameRepository.endGame(roomId) }
+    }
+
+    private fun onGameChanged(game: GameState?) {
+        val state = _uiState.value
+        val key = game?.let(::turnKeyOf)
+        val choosing = game != null && game.status == GameState.Status.CHOOSING && game.drawerId == state.currentUserId
+        val choices = when {
+            !choosing -> emptyList()
+            wordChoicesFor == key && state.wordChoices.isNotEmpty() -> state.wordChoices
+            wordChoicesFor == key -> emptyList() // already chose this turn
+            else -> {
+                wordChoicesFor = key
+                GuessGame.wordChoices(wordRandom)
+            }
+        }
+        _uiState.value = state.copy(
+            game = game,
+            wordChoices = choices,
+            myWord = state.myWord.takeIf { key != null && myWordFor == key },
+            myCorrectGuess = state.myCorrectGuess.takeIf { key != null && myGuessFor == key }
+        )
+        revealMyWordIfOver()
+        clearCanvasForNewTurn()
+    }
+
+    private fun onCorrectGuess(game: GameState, guess: String) {
+        val state = _uiState.value
+        myGuessFor = turnKeyOf(game)
+        _uiState.value = state.copy(myCorrectGuess = GuessGame.normalize(guess))
+        viewModelScope.launch {
+            gameRepository.recordCorrectGuess(roomId, game.turn, state.currentUserId, serverNow())
+            canvasRepository.addChatMessage(
+                ChatMessage(
+                    roomId = roomId,
+                    userId = state.currentUserId,
+                    userName = state.currentUserName,
+                    message = "${state.currentUserName} guessed the word!",
+                    type = ChatMessage.MessageType.SYSTEM
+                )
+            )
+        }
+    }
+
+    /** Only the drawer's phone knows the word, so it shows it to everyone when the turn ends. */
+    private fun revealMyWordIfOver() {
+        val state = _uiState.value
+        val game = state.game ?: return
+        val word = state.myWord ?: return
+        val key = turnKeyOf(game)
+        if (game.status != GameState.Status.ROUND_OVER || !state.isMyTurnToDraw ||
+            game.revealedWord.isNotEmpty() || revealSentFor == key
+        ) return
+        revealSentFor = key
+        viewModelScope.launch {
+            gameRepository.updateGame(roomId, game.turn, GameState.Status.ROUND_OVER, game.copy(revealedWord = word))
+        }
+    }
+
+    private fun runHostDuties() {
+        clearCanvasForNewTurn()
+        val state = _uiState.value
+        val game = state.game ?: return
+        // Without the participant list the host can't tell who left, so it waits rather than guess.
+        if (!state.isAdmin || hostStepInFlight || state.participants.isEmpty() || state.gameNow == 0L) return
+        val next = GuessGame.hostStep(game, state.gameNow, state.participants.map { it.userId }.toSet()) ?: return
+        hostStepInFlight = true
+        viewModelScope.launch {
+            try {
+                gameRepository.updateGame(roomId, game.turn, game.status, next)
+            } finally {
+                hostStepInFlight = false
+            }
+        }
+    }
+
+    /** Each turn starts on a blank page: the host clears it once per turn. */
+    private fun clearCanvasForNewTurn() {
+        val state = _uiState.value
+        val game = state.game ?: return
+        val key = turnKeyOf(game)
+        if (!state.isAdmin || game.status != GameState.Status.CHOOSING || canvasClearedFor == key) return
+        canvasClearedFor = key
+        viewModelScope.launch { canvasRepository.clearCanvas(roomId) }
+    }
+
+    private fun turnKeyOf(game: GameState) = "${game.gameId}:${game.turn}"
+
+    private fun serverNow(): Long =
+        _uiState.value.gameNow.takeIf { it > 0 } ?: (System.currentTimeMillis() + serverTimeOffset)
 
     // --- Reporting and blocking ---
 
@@ -493,3 +710,8 @@ internal fun shareMessage(room: DrawRoom?): String {
     val code = room?.code?.takeIf { room.isActive && RoomInvite.codeFrom(it) != null }
     return if (code == null) caption else "$caption Join in: ${RoomInvite.link(code)}"
 }
+
+internal const val NO_SPOILERS = "No spoilers! That message gives the word away."
+internal const val NO_WRITING_THE_WORD = "No writing the word. Draw it!"
+internal const val TOO_LATE_TO_CHOOSE = "Too late, time ran out and the turn moved on."
+internal const val NEEDS_MORE_PLAYERS = "A game needs at least 2 players."
