@@ -517,7 +517,7 @@ class CanvasViewModel @Inject constructor(
             return
         }
         val rounds = (game.totalTurns / game.players.size.coerceAtLeast(1)).coerceAtLeast(1)
-        viewModelScope.launch { gameRepository.startGame(roomId, GuessGame.newGame(players, rounds, serverNow())) }
+        viewModelScope.launch { gameRepository.startGame(roomId, GuessGame.newGame(players, rounds, realServerNow())) }
     }
 
     /** The host ends the game: back to free drawing. */
@@ -611,8 +611,13 @@ class CanvasViewModel @Inject constructor(
 
     private fun turnKeyOf(game: GameState) = "${game.gameId}:${game.turn}"
 
+    // The last clock tick: up to date while a game runs (the screen ticks every 500 ms).
     private fun serverNow(): Long =
-        _uiState.value.gameNow.takeIf { it > 0 } ?: (System.currentTimeMillis() + serverTimeOffset)
+        _uiState.value.gameNow.takeIf { it > 0 } ?: realServerNow()
+
+    // The clock stops ticking once a game ends, so a new game must not start from the last tick:
+    // its first turn would begin already timed out and be skipped.
+    private fun realServerNow(): Long = System.currentTimeMillis() + serverTimeOffset
 
     // --- Reporting and blocking ---
 

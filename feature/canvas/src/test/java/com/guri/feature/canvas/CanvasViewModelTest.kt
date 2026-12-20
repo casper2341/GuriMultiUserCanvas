@@ -749,6 +749,19 @@ class CanvasViewModelTest {
     }
 
     @Test
+    fun playAgain_aLongFinishedGameStillGivesTheFirstDrawerTheirFullTurn() {
+        inGame(newGame().copy(status = GameState.Status.FINISHED), host = "me")
+        val viewModel = createViewModel()
+        // The clock last ticked as the old game ended, ten minutes ago.
+        viewModel.onClockTick(System.currentTimeMillis() - 10 * 60_000)
+
+        viewModel.playAgain()
+
+        val restarted = gameRepository.startedGames.single()
+        assertTrue(restarted.phaseEndsAt > System.currentTimeMillis())
+    }
+
+    @Test
     fun endGame_isForTheHostOnly() {
         inGame(newGame().copy(status = GameState.Status.FINISHED), host = "other")
         val viewModel = createViewModel()

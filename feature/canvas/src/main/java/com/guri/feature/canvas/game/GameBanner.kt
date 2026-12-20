@@ -258,7 +258,14 @@ private fun Results(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(8.dp))
-        Headline(board.firstOrNull()?.let { (id, _) -> "${nameOf(id)} wins!" } ?: "Game over!")
+        val winners = GuessGame.winners(game)
+        Headline(
+            when (winners.size) {
+                0 -> "Game over! Nobody scored"
+                1 -> "${nameOf(winners.single())} wins!"
+                else -> "It's a tie!"
+            }
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         board.take(LEADERBOARD_ROWS).forEachIndexed { index, (userId, points) ->

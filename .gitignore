@@ -39,3 +39,5 @@ service-account*.json
 /feature/auth/build/
 /feature/canvas/build/
 /feature/room/build/
+# Firebase CLI deploy cache
+hosting/.firebase/

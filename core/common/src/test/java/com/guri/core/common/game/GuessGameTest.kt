@@ -218,4 +218,22 @@ class GuessGameTest {
             GuessGame.leaderboard(drawing())
         )
     }
+
+    @Test
+    fun winners_topScorersOnlyAndNobodyWhenNobodyScored() {
+        val oneGuess = drawing().copy(guesses = mapOf("t0" to mapOf("sam" to 1_000L)))
+        assertEquals(listOf("sam"), GuessGame.winners(oneGuess))
+
+        // "me" drew turn 0 (25 for sam's guess) and sam drew turn 1 (25 for my guess): a tie.
+        val tie = drawing().copy(
+            drawers = mapOf("t0" to "me", "t1" to "sam"),
+            guesses = mapOf("t0" to mapOf("sam" to 1_000L), "t1" to mapOf("me" to 1_000L))
+        )
+        val board = GuessGame.leaderboard(tie)
+        val top = board.first().second
+        assertEquals(board.filter { it.second == top }.map { it.first }, GuessGame.winners(tie))
+        assertEquals(2, GuessGame.winners(tie).size)
+
+        assertEquals(emptyList<String>(), GuessGame.winners(drawing()))
+    }
 }

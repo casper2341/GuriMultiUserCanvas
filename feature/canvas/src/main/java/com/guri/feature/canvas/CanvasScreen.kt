@@ -113,6 +113,9 @@ fun CanvasScreen(
         onLeaveRoom()
     }
     BackHandler(onBack = leaveRoom)
+    // An open chat panel takes the back press first (the later BackHandler wins): back closes
+    // the chat, and only a second back leaves the room.
+    BackHandler(enabled = showChat) { showChat = false }
 
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let {

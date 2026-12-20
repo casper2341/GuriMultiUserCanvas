@@ -167,4 +167,12 @@ object GuessGame {
             compareByDescending<Pair<String, Int>> { it.second }.thenBy { order[it.first] ?: Int.MAX_VALUE }
         )
     }
+
+    /** Everyone with the top score, in drawing order; nobody if nobody scored. */
+    fun winners(game: GameState): List<String> {
+        val board = leaderboard(game)
+        val top = board.firstOrNull()?.second ?: return emptyList()
+        if (top <= 0) return emptyList()
+        return board.takeWhile { it.second == top }.map { it.first }
+    }
 }
