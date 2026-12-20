@@ -243,6 +243,15 @@ class ScreenshotTest {
     }
 
     @Test
+    fun s13_canvasBrushSizes() {
+        val viewModel = canvasViewModel()
+        show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
+        composeRule.onNodeWithContentDescription("Brush size").performClick()
+        composeRule.waitForIdle()
+        shootScreen("13_canvas_brush_sizes")
+    }
+
+    @Test
     fun s11_homeDark() {
         show(dark = true) { HomeScreen(onCreateRoom = {}, onJoinRoom = {}) }
         shoot("11_home_dark")

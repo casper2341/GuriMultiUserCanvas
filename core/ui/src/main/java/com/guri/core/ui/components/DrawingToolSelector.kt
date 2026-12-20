@@ -38,7 +38,7 @@ fun DrawingToolSelector(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         DrawPath.ToolType.values().forEach { tool ->
@@ -70,14 +70,14 @@ private fun ToolItem(
     
     Box(
         modifier = modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .size(40.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(
                 if (isSelected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.surfaceVariant
             )
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(8.dp),
         contentAlignment = Alignment.Center
     ) {
         Icon(

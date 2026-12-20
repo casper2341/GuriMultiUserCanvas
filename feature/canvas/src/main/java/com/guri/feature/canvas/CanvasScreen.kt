@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,12 +55,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guri.core.common.AppConstants
-import com.guri.core.ui.components.BrushSizeSelector
+import com.guri.core.ui.components.BrushSizePicker
 import com.guri.core.ui.components.ColorSelector
 import com.guri.core.ui.components.DrawingCanvas
 import com.guri.core.ui.components.DrawingToolSelector
@@ -173,61 +176,45 @@ fun CanvasScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                // Tools, colors and sizes scroll sideways; Undo, Redo and Clear stay pinned at the
-                // end so they are always reachable, whatever the screen width.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Two rows, so everything is visible on a phone-width screen (~411dp):
+                //  1. all 7 tools + the brush-size button (current size; tap for all sizes)
+                //  2. colours + Undo / Redo / Clear, pinned on the right
+                // Each left-hand group scrolls sideways only if the screen is too narrow for it.
+                Column(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(start = 12.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DrawingToolSelector(selectedTool = uiState.currentTool, onToolSelected = viewModel::selectTool)
-                        Spacer(modifier = Modifier.width(14.dp))
-                        ColorSelector(
-                            colors = AppConstants.DEFAULT_COLORS,
-                            selectedColor = uiState.currentColor,
-                            onColorSelected = viewModel::selectColor
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        BrushSizeSelector(
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                            DrawingToolSelector(
+                                selectedTool = uiState.currentTool,
+                                onToolSelected = viewModel::selectTool
+                            )
+                        }
+                        ToolbarDivider()
+                        BrushSizePicker(
                             sizes = AppConstants.BRUSH_SIZES,
                             selectedSize = uiState.currentStrokeWidth,
                             onSizeSelected = viewModel::selectStrokeWidth
                         )
                     }
-                    VerticalDivider(
-                        modifier = Modifier.height(32.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-                    Row(
-                        modifier = Modifier.padding(start = 4.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = viewModel::undo,
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                            ColorSelector(
+                                colors = AppConstants.DEFAULT_COLORS,
+                                selectedColor = uiState.currentColor,
+                                onColorSelected = viewModel::selectColor
+                            )
                         }
-                        IconButton(
-                            onClick = viewModel::redo,
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
-                        }
-                        IconButton(
-                            onClick = viewModel::requestClearCanvas,
-                            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear canvas")
-                        }
+                        ToolbarDivider()
+                        ToolbarAction(Icons.AutoMirrored.Filled.Undo, "Undo", viewModel::undo)
+                        ToolbarAction(Icons.AutoMirrored.Filled.Redo, "Redo", viewModel::redo)
+                        ToolbarAction(
+                            Icons.Filled.DeleteSweep,
+                            "Clear canvas",
+                            viewModel::requestClearCanvas,
+                            tint = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }
@@ -368,5 +355,31 @@ fun CanvasScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ToolbarDivider() {
+    VerticalDivider(
+        modifier = Modifier
+            .padding(horizontal = 6.dp)
+            .height(28.dp),
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
+}
+
+@Composable
+private fun ToolbarAction(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    IconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = tint),
+        modifier = Modifier.size(40.dp)
+    ) {
+        Icon(icon, contentDescription = description)
     }
 }

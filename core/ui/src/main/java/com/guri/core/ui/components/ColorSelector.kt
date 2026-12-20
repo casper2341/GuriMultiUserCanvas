@@ -33,7 +33,7 @@ fun ColorSelector(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         colors.forEach { color ->
@@ -56,11 +56,11 @@ private fun ColorItem(
     val swatchColor = Color(color)
     val isLight = relativeLuminance(swatchColor) > 0.7f
     val ringColor = MaterialTheme.colorScheme.primary
-    val size = if (isSelected) 40.dp else 34.dp
+    val size = if (isSelected) 34.dp else 28.dp
 
     Box(
         modifier = modifier
-            .size(44.dp),
+            .size(36.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
