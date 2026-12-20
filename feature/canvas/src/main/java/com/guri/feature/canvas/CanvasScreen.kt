@@ -36,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -46,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -55,8 +55,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -66,7 +66,10 @@ import com.guri.core.ui.components.BrushSizePicker
 import com.guri.core.ui.components.ColorPicker
 import com.guri.core.ui.components.DrawingCanvas
 import com.guri.core.ui.components.DrawingToolSelector
+import com.guri.core.ui.components.ModerationNoticeEffect
 import com.guri.core.ui.components.ParticipantsList
+import com.guri.core.ui.components.ReportDialog
+import com.guri.core.ui.components.ReportTarget
 import com.guri.core.ui.components.UserCursor
 import com.guri.feature.canvas.chat.ChatPanel
 import kotlin.math.roundToInt
@@ -82,6 +85,14 @@ fun CanvasScreen(
     var showParticipants by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
+
+    ModerationNoticeEffect(
+        notice = uiState.moderationNotice,
+        snackbarHostState = snackbarHostState,
+        onUndoBlock = viewModel::unblockUser,
+        onShown = viewModel::consumeModerationNotice
+    )
 
     LaunchedEffect(uiState.wasKickedOrEnded) {
         if (uiState.wasKickedOrEnded) {
@@ -270,7 +281,16 @@ fun CanvasScreen(
                         messages = uiState.chatMessages,
                         currentUserId = uiState.currentUserId,
                         onSendMessage = viewModel::sendChatMessage,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        onReportMessage = { message ->
+                            reportTarget = ReportTarget(
+                                userId = message.userId,
+                                userName = message.userName,
+                                messageId = message.id,
+                                messageText = message.message
+                            )
+                        },
+                        onBlockUser = { message -> viewModel.blockUser(message.userId, message.userName) }
                     )
                 }
             }
@@ -348,10 +368,35 @@ fun CanvasScreen(
                     currentUserId = uiState.currentUserId,
                     isCurrentUserAdmin = uiState.isAdmin,
                     onKick = viewModel::kick,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    blockedUserIds = uiState.blockedUserIds,
+                    onReport = { reportTarget = ReportTarget(it.userId, it.userName) },
+                    onBlock = { viewModel.blockUser(it.userId, it.userName) },
+                    onUnblock = { viewModel.unblockUser(it.userId) }
                 )
             }
         }
+    }
+
+    reportTarget?.let { target ->
+        ReportDialog(
+            userName = target.userName,
+            messageText = target.messageText,
+            isAlreadyBlocked = target.userId in uiState.blockedUserIds,
+            onDismiss = { reportTarget = null },
+            onSubmit = { reason, details, alsoBlock ->
+                viewModel.reportUser(
+                    userId = target.userId,
+                    userName = target.userName,
+                    reason = reason,
+                    details = details,
+                    alsoBlock = alsoBlock,
+                    messageId = target.messageId,
+                    messageText = target.messageText
+                )
+                reportTarget = null
+            }
+        )
     }
 }
 

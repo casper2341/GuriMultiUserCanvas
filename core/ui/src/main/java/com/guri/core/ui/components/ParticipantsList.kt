@@ -13,15 +13,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.guri.core.model.Participant
 
 /**
- * Displays the participants of a room, with an admin-only kick affordance.
+ * Displays the participants of a room, with an admin-only kick affordance and, on everyone
+ * else's row, a "More" menu to report or block them.
  * Reused both in the room lobby and in the in-canvas participants sheet.
  */
 @Composable
@@ -41,17 +51,27 @@ fun ParticipantsList(
     currentUserId: String,
     isCurrentUserAdmin: Boolean,
     onKick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    blockedUserIds: Set<String> = emptySet(),
+    onReport: (Participant) -> Unit = {},
+    onBlock: (Participant) -> Unit = {},
+    onUnblock: (Participant) -> Unit = {}
 ) {
     LazyColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(participants, key = { it.userId }) { participant ->
+            val isSelf = participant.userId == currentUserId
             ParticipantRow(
                 participant = participant,
-                canKick = isCurrentUserAdmin && participant.userId != currentUserId,
-                onKick = { onKick(participant.userId) }
+                canKick = isCurrentUserAdmin && !isSelf,
+                onKick = { onKick(participant.userId) },
+                isBlocked = participant.userId in blockedUserIds,
+                showMoreMenu = !isSelf,
+                onReport = { onReport(participant) },
+                onBlock = { onBlock(participant) },
+                onUnblock = { onUnblock(participant) }
             )
         }
     }
@@ -62,6 +82,11 @@ private fun ParticipantRow(
     participant: Participant,
     canKick: Boolean,
     onKick: () -> Unit,
+    isBlocked: Boolean,
+    showMoreMenu: Boolean,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
+    onUnblock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val avatarColor = Color(participant.color.takeIf { it != -1 } ?: 0xFF808080.toInt())
@@ -99,9 +124,14 @@ private fun ParticipantRow(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (!participant.isActive) {
+                    val status = when {
+                        isBlocked -> "Blocked"
+                        !participant.isActive -> "Offline"
+                        else -> null
+                    }
+                    if (status != null) {
                         Text(
-                            text = "Offline",
+                            text = status,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -119,14 +149,74 @@ private fun ParticipantRow(
                 }
             }
 
-            if (canKick) {
-                IconButton(onClick = onKick) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Kick ${participant.userName}",
-                        tint = MaterialTheme.colorScheme.error
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (canKick) {
+                    IconButton(onClick = onKick) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Kick ${participant.userName}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                if (showMoreMenu) {
+                    ParticipantMoreMenu(
+                        userName = participant.userName,
+                        isBlocked = isBlocked,
+                        onReport = onReport,
+                        onBlock = onBlock,
+                        onUnblock = onUnblock
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParticipantMoreMenu(
+    userName: String,
+    isBlocked: Boolean,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
+    onUnblock: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "More options for $userName",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Report $userName") },
+                leadingIcon = { Icon(Icons.Outlined.Flag, contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onReport()
+                }
+            )
+            if (isBlocked) {
+                DropdownMenuItem(
+                    text = { Text("Unblock $userName") },
+                    leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onUnblock()
+                    }
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text("Block $userName") },
+                    leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                    onClick = {
+                        expanded = false
+                        onBlock()
+                    }
+                )
             }
         }
     }

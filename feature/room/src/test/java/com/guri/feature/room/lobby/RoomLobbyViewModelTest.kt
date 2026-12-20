@@ -1,15 +1,21 @@
 package com.guri.feature.room.lobby
 
 import androidx.lifecycle.SavedStateHandle
+import com.guri.core.model.BlockedUser
 import com.guri.core.model.DrawRoom
 import com.guri.core.model.Participant
+import com.guri.core.model.Report
 import com.guri.core.model.Result
+import com.guri.core.ui.components.ModerationMessages
+import com.guri.core.ui.components.ModerationNotice
+import com.guri.core.testing.FakeModerationRepository
 import com.guri.core.testing.FakeRoomRepository
 import com.guri.core.testing.FakeUserRepository
 import com.guri.core.testing.MainDispatcherRule
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +27,7 @@ class RoomLobbyViewModelTest {
 
     private val roomRepository = FakeRoomRepository()
     private val userRepository = FakeUserRepository() // signed in as "me"
+    private val moderationRepository = FakeModerationRepository()
 
     private val me = Participant(userId = "me", roomId = "r1")
     private val other = Participant(userId = "other", roomId = "r1")
@@ -29,6 +36,7 @@ class RoomLobbyViewModelTest {
     private fun createViewModel() = RoomLobbyViewModel(
         roomRepository,
         userRepository,
+        moderationRepository,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
@@ -146,5 +154,133 @@ class RoomLobbyViewModelTest {
         viewModel.kick("other")
 
         assertEquals(listOf("r1" to "other"), roomRepository.kickCalls)
+    }
+
+    // ---- Reporting and blocking ----
+
+    @Test
+    fun blockList_isObservedForMeAndShown() {
+        moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
+
+        val state = createViewModel().uiState.value
+
+        assertEquals(listOf("me"), moderationRepository.observedOwners)
+        assertEquals(setOf("other"), state.blockedUserIds)
+    }
+
+    @Test
+    fun blockList_failingToLoad_keepsTheLastKnownList() {
+        val viewModel = createViewModel()
+        moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
+        moderationRepository.blockedUsers.value = Result.error(IllegalStateException("offline"))
+
+        assertEquals(setOf("other"), viewModel.uiState.value.blockedUserIds)
+    }
+
+    @Test
+    fun blockUser_blocksAndOffersUndo() {
+        val viewModel = createViewModel()
+
+        viewModel.blockUser("other", "Ana")
+
+        val state = viewModel.uiState.value
+        assertEquals(setOf("other"), state.blockedUserIds)
+        assertEquals(ModerationNotice(ModerationMessages.blocked("Ana"), undoBlockUserId = "other"), state.moderationNotice)
+    }
+
+    @Test
+    fun blockUser_failure_saysSoWithoutUndo() {
+        moderationRepository.blockError = IllegalStateException("offline")
+        val viewModel = createViewModel()
+
+        viewModel.blockUser("other", "Ana")
+
+        assertTrue(viewModel.uiState.value.blockedUserIds.isEmpty())
+        assertEquals(ModerationNotice(ModerationMessages.blockFailed("Ana")), viewModel.uiState.value.moderationNotice)
+    }
+
+    @Test
+    fun blockUser_myself_doesNothing() {
+        val viewModel = createViewModel()
+
+        viewModel.blockUser("me", "Me")
+
+        assertTrue(viewModel.uiState.value.blockedUserIds.isEmpty())
+        assertNull(viewModel.uiState.value.moderationNotice)
+    }
+
+    @Test
+    fun unblockUser_usesTheBlockedNameAndConfirms() {
+        moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
+        val viewModel = createViewModel()
+
+        viewModel.unblockUser("other")
+
+        assertTrue(viewModel.uiState.value.blockedUserIds.isEmpty())
+        assertEquals(ModerationNotice(ModerationMessages.unblocked("Ana")), viewModel.uiState.value.moderationNotice)
+    }
+
+    @Test
+    fun reportUser_submitsAReportForThisRoom() {
+        val viewModel = createViewModel()
+
+        viewModel.reportUser("other", "Ana", Report.Reason.HARASSMENT, "rude", alsoBlock = false)
+
+        val report = moderationRepository.submittedReports.single()
+        assertEquals("me", report.reporterId)
+        assertEquals("other", report.reportedUserId)
+        assertEquals("Ana", report.reportedUserName)
+        assertEquals("r1", report.roomId)
+        assertEquals(Report.Reason.HARASSMENT, report.reason)
+        assertEquals("rude", report.details)
+        assertNull(report.messageId)
+        assertTrue(viewModel.uiState.value.blockedUserIds.isEmpty())
+        assertEquals(
+            ModerationNotice(ModerationMessages.reported("Ana", alsoBlocked = false)),
+            viewModel.uiState.value.moderationNotice
+        )
+    }
+
+    @Test
+    fun reportUser_withAlsoBlock_blocksToo() {
+        val viewModel = createViewModel()
+
+        viewModel.reportUser("other", "Ana", Report.Reason.SPAM, "", alsoBlock = true)
+
+        assertEquals(setOf("other"), viewModel.uiState.value.blockedUserIds)
+        assertEquals(
+            ModerationNotice(ModerationMessages.reported("Ana", alsoBlocked = true)),
+            viewModel.uiState.value.moderationNotice
+        )
+    }
+
+    @Test
+    fun reportUser_failure_saysSoAndDoesNotBlock() {
+        moderationRepository.reportError = IllegalStateException("offline")
+        val viewModel = createViewModel()
+
+        viewModel.reportUser("other", "Ana", Report.Reason.SPAM, "", alsoBlock = true)
+
+        assertTrue(viewModel.uiState.value.blockedUserIds.isEmpty())
+        assertEquals(ModerationNotice(ModerationMessages.REPORT_FAILED), viewModel.uiState.value.moderationNotice)
+    }
+
+    @Test
+    fun reportUser_myself_doesNothing() {
+        val viewModel = createViewModel()
+
+        viewModel.reportUser("me", "Me", Report.Reason.SPAM, "", alsoBlock = false)
+
+        assertTrue(moderationRepository.submittedReports.isEmpty())
+    }
+
+    @Test
+    fun consumeModerationNotice_clearsIt() {
+        val viewModel = createViewModel()
+        viewModel.blockUser("other", "Ana")
+
+        viewModel.consumeModerationNotice()
+
+        assertNull(viewModel.uiState.value.moderationNotice)
     }
 }

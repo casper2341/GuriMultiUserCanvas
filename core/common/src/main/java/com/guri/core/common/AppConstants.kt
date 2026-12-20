@@ -34,4 +34,6 @@ object AppConstants {
     const val FIREBASE_CURSORS_PATH = "cursors"
     const val FIREBASE_CHAT_PATH = "chat"
     const val FIREBASE_ACTIONS_PATH = "actions"
+    const val FIREBASE_REPORTS_PATH = "reports"
+    const val FIREBASE_BLOCKED_PATH = "blocked" // users/{uid}/blocked/{blockedUserId}
 } 

@@ -3,14 +3,18 @@ package com.guri.gurimultiusercanvas.screenshots
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.guri.core.model.BlockedUser
 import com.guri.core.model.CanvasState
 import com.guri.core.model.ChatMessage
 import com.guri.core.model.CursorPosition
@@ -21,6 +25,7 @@ import com.guri.core.model.Participant
 import com.guri.core.model.Result
 import com.guri.core.model.User
 import com.guri.core.testing.FakeCanvasRepository
+import com.guri.core.testing.FakeModerationRepository
 import com.guri.core.testing.FakeRoomRepository
 import com.guri.core.testing.FakeUserRepository
 import com.guri.core.testing.MainDispatcherRule
@@ -152,13 +157,18 @@ class ScreenshotTest {
         canvasRepository(),
         roomRepository(),
         FakeUserRepository(Result.success(if (userId == "me") guri else User(id = userId, name = "Ana"))),
+        FakeModerationRepository(),
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
 
-    private fun lobbyViewModel(userId: String) = RoomLobbyViewModel(
+    private fun lobbyViewModel(
+        userId: String,
+        moderation: FakeModerationRepository = FakeModerationRepository()
+    ) = RoomLobbyViewModel(
         roomRepository(),
         FakeUserRepository(Result.success(User(id = userId))),
+        moderation,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
@@ -258,6 +268,31 @@ class ScreenshotTest {
         composeRule.onNodeWithContentDescription("Brush colour").performClick()
         composeRule.waitForIdle()
         shootScreen("14_canvas_colours")
+    }
+
+    @Test
+    fun s15_lobbyParticipantMenu() {
+        val moderation = FakeModerationRepository().apply {
+            blockedUsers.value = Result.success(listOf(BlockedUser(userId = "sam", userName = "Sam")))
+        }
+        val viewModel = lobbyViewModel("me", moderation)
+        show { RoomLobbyScreen(onEnterCanvas = {}, onLeaveRoom = {}, viewModel = viewModel) }
+        composeRule.onNodeWithContentDescription("More options for Ana").performClick()
+        composeRule.waitForIdle()
+        shootScreen("15_lobby_participant_menu")
+    }
+
+    // No screenshot of the report dialog: under Robolectric a text field inside a dialog never
+    // lets Compose report idle, so the capture times out (the app's "Add text" dialog is the same).
+
+    @Test
+    fun s16_chatMessageMenu() {
+        val viewModel = canvasViewModel()
+        show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
+        composeRule.onNodeWithContentDescription("Chat").performClick()
+        composeRule.onNodeWithText("Love the sun!").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        shootScreen("16_chat_message_menu")
     }
 
     @Test

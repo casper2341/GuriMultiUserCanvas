@@ -9,8 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.guri.core.common.AppConstants
 import com.guri.core.common.di.ApplicationScope
 import com.guri.core.data.repository.CanvasRepository
+import com.guri.core.data.repository.ModerationRepository
 import com.guri.core.data.repository.RoomRepository
 import com.guri.core.data.repository.UserRepository
+import com.guri.core.model.BlockedUser
 import com.guri.core.model.CanvasState
 import com.guri.core.model.ChatMessage
 import com.guri.core.model.CursorPosition
@@ -18,7 +20,10 @@ import com.guri.core.model.DrawAction
 import com.guri.core.model.DrawPath
 import com.guri.core.model.DrawRoom
 import com.guri.core.model.Participant
+import com.guri.core.model.Report
 import com.guri.core.model.Result
+import com.guri.core.ui.components.ModerationMessages
+import com.guri.core.ui.components.ModerationNotice
 import com.guri.feature.canvas.export.CanvasImageExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +56,9 @@ data class CanvasUiState(
     val savedImageUrl: String? = null,
     val showClearConfirmation: Boolean = false,
     val errorMessage: String? = null,
-    val wasKickedOrEnded: Boolean = false
+    val wasKickedOrEnded: Boolean = false,
+    val blockedUserIds: Set<String> = emptySet(),
+    val moderationNotice: ModerationNotice? = null
 )
 
 private data class CanvasCombinedSnapshot(
@@ -67,6 +74,7 @@ class CanvasViewModel @Inject constructor(
     private val canvasRepository: CanvasRepository,
     private val roomRepository: RoomRepository,
     private val userRepository: UserRepository,
+    private val moderationRepository: ModerationRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
@@ -80,6 +88,16 @@ class CanvasViewModel @Inject constructor(
     // so a stale cached participant list right after joining doesn't eject the user.
     private var hasBeenPresent = false
 
+    // Names of blocked users, for the "Unblocked …" message after they've left the room.
+    // Declared above init on purpose: init starts collecting the block list, and a property
+    // declared below init would be reset to empty once init has run.
+    private var blockedNames: Map<String, String> = emptyMap()
+
+    // Everything as received, before hiding blocked users, so unblocking shows it again at once.
+    private var allPaths: List<DrawPath> = emptyList()
+    private var allCursors: List<CursorPosition> = emptyList()
+    private var allChat: List<ChatMessage> = emptyList()
+
     private var lastCursorSentAt = 0L
     private val cursorThrottleMs = 80L
 
@@ -90,6 +108,7 @@ class CanvasViewModel @Inject constructor(
                 currentUserId = user?.id.orEmpty(),
                 currentUserName = user?.name.orEmpty()
             )
+            observeBlockedUsers(user?.id.orEmpty())
 
             combine(
                 canvasRepository.observeCanvasState(roomId),
@@ -119,11 +138,15 @@ class CanvasViewModel @Inject constructor(
                     it.userId != userId && (!participantsLoaded || it.userId in participantIds)
                 }
 
+                allPaths = canvasState?.paths.orEmpty()
+                allCursors = visibleCursors
+                allChat = chat
+                val blocked = _uiState.value.blockedUserIds
                 _uiState.value = _uiState.value.copy(
-                    paths = canvasState?.paths.orEmpty(),
+                    paths = allPaths.withoutBlocked(blocked) { it.userId },
                     isLocked = canvasState?.isLocked ?: false,
-                    cursorPositions = visibleCursors,
-                    chatMessages = chat,
+                    cursorPositions = allCursors.withoutBlocked(blocked) { it.userId },
+                    chatMessages = allChat.withoutBlocked(blocked) { it.userId },
                     participants = participants,
                     room = room,
                     isAdmin = room?.creatorId == userId,
@@ -341,5 +364,105 @@ class CanvasViewModel @Inject constructor(
 
     fun consumeError() {
         _uiState.value = _uiState.value.copy(errorMessage = null)
+    }
+
+    /** A blocked user's strokes, cursor and messages are hidden for this user only. */
+    private fun onBlockedUsersChanged(blockedUserIds: Set<String>) {
+        _uiState.value = _uiState.value.copy(
+            blockedUserIds = blockedUserIds,
+            paths = allPaths.withoutBlocked(blockedUserIds) { it.userId },
+            cursorPositions = allCursors.withoutBlocked(blockedUserIds) { it.userId },
+            chatMessages = allChat.withoutBlocked(blockedUserIds) { it.userId }
+        )
+    }
+
+    private inline fun <T> List<T>.withoutBlocked(blocked: Set<String>, userId: (T) -> String): List<T> =
+        if (blocked.isEmpty()) this else filterNot { userId(it) in blocked }
+
+    // --- Reporting and blocking ---
+
+    private fun observeBlockedUsers(userId: String) {
+        if (userId.isBlank()) return
+        viewModelScope.launch {
+            moderationRepository.observeBlockedUsers(userId).collect { result ->
+                // A failed read (offline, or rules not yet published) keeps the last known list.
+                val blocked = (result as? Result.Success)?.data ?: return@collect
+                blockedNames = blocked.associate { it.userId to it.userName }
+                onBlockedUsersChanged(blocked.map { it.userId }.toSet())
+            }
+        }
+    }
+
+    /**
+     * Report [userId] for the project owner to review, and optionally block them too.
+     * [messageId]/[messageText] are set when a chat message is being reported.
+     */
+    fun reportUser(
+        userId: String,
+        userName: String,
+        reason: Report.Reason,
+        details: String,
+        alsoBlock: Boolean,
+        messageId: String? = null,
+        messageText: String? = null
+    ) {
+        val reporterId = _uiState.value.currentUserId
+        if (reporterId.isBlank() || userId.isBlank() || userId == reporterId) return
+        viewModelScope.launch {
+            val report = Report(
+                reporterId = reporterId,
+                reportedUserId = userId,
+                reportedUserName = userName,
+                roomId = roomId,
+                reason = reason,
+                details = details,
+                messageId = messageId,
+                messageText = messageText
+            )
+            if (moderationRepository.submitReport(report) !is Result.Success) {
+                showModerationNotice(ModerationNotice(ModerationMessages.REPORT_FAILED))
+                return@launch
+            }
+            val blocked = alsoBlock &&
+                moderationRepository.blockUser(reporterId, BlockedUser(userId, userName)) is Result.Success
+            showModerationNotice(ModerationNotice(ModerationMessages.reported(userName, blocked)))
+        }
+    }
+
+    fun blockUser(userId: String, userName: String) {
+        val ownerId = _uiState.value.currentUserId
+        if (ownerId.isBlank() || userId.isBlank() || userId == ownerId) return
+        viewModelScope.launch {
+            val notice = if (moderationRepository.blockUser(ownerId, BlockedUser(userId, userName)) is Result.Success) {
+                ModerationNotice(ModerationMessages.blocked(userName), undoBlockUserId = userId)
+            } else {
+                ModerationNotice(ModerationMessages.blockFailed(userName))
+            }
+            showModerationNotice(notice)
+        }
+    }
+
+    fun unblockUser(userId: String) {
+        val ownerId = _uiState.value.currentUserId
+        if (ownerId.isBlank() || userId.isBlank()) return
+        val userName = blockedNames[userId]
+            ?: _uiState.value.participants.firstOrNull { it.userId == userId }?.userName
+            ?: "them"
+        viewModelScope.launch {
+            val message = if (moderationRepository.unblockUser(ownerId, userId) is Result.Success) {
+                ModerationMessages.unblocked(userName)
+            } else {
+                ModerationMessages.unblockFailed(userName)
+            }
+            showModerationNotice(ModerationNotice(message))
+        }
+    }
+
+    private fun showModerationNotice(notice: ModerationNotice) {
+        _uiState.value = _uiState.value.copy(moderationNotice = notice)
+    }
+
+    fun consumeModerationNotice() {
+        _uiState.value = _uiState.value.copy(moderationNotice = null)
     }
 }

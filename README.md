@@ -66,7 +66,7 @@ This app requires a Firebase project for authentication, real-time sync, and sto
 
 #### Security rules
 
-**Firestore rules:** (Done — updated 2026-12-20 so non-creators can join and leave rooms, and published to the console)
+**Firestore rules:** (Updated again on 2026-12-20 for reporting and blocking: the `blocked` and `reports` rules below are **not yet published** — paste the whole block into the console. The earlier join/leave update is published.)
 ```
 rules_version = '2';
 service cloud.firestore {
@@ -74,6 +74,24 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == userId;
+
+      // Each user's own block list: only they can read or change it.
+      match /blocked/{blockedUserId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Reports can only be created, by the signed-in reporter about someone else. Nobody can
+    // read, change or delete them from the app: review them in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if request.auth != null &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.reportedUserId is string &&
+        request.resource.data.reportedUserId != request.auth.uid &&
+        request.resource.data.reason in
+          ['SPAM', 'HARASSMENT', 'INAPPROPRIATE_DRAWING', 'INAPPROPRIATE_MESSAGE', 'OTHER'] &&
+        request.resource.data.details is string &&
+        request.resource.data.details.size() <= 500;
     }
 
     match /rooms/{roomId} {
@@ -197,6 +215,7 @@ service firebase.storage {
 - ✅ Live cursors and in-room chat
 - ✅ Host controls — lock the canvas, kick a participant, end the session — enforced in the security rules
 - ✅ Export — render the canvas to PNG and upload it to Firebase Storage
+- ✅ Report and block — report a participant or a chat message (stored in Firestore `reports` for review in the console); block someone to hide their strokes, cursor and messages for you
 - ✅ Firebase project set up, all rules published; Blaze plan with a budget alert
 
 See `CLAUDE.md` for a deeper architectural breakdown intended for contributors working with AI coding assistants.

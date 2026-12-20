@@ -3,6 +3,7 @@ package com.guri.feature.canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.SavedStateHandle
 import com.guri.core.common.AppConstants
+import com.guri.core.model.BlockedUser
 import com.guri.core.model.CanvasState
 import com.guri.core.model.ChatMessage
 import com.guri.core.model.CursorPosition
@@ -10,8 +11,10 @@ import com.guri.core.model.DrawAction
 import com.guri.core.model.DrawPath
 import com.guri.core.model.DrawRoom
 import com.guri.core.model.Participant
+import com.guri.core.model.Report
 import com.guri.core.model.Result
 import com.guri.core.testing.FakeCanvasRepository
+import com.guri.core.testing.FakeModerationRepository
 import com.guri.core.testing.FakeRoomRepository
 import com.guri.core.testing.FakeUserRepository
 import com.guri.core.testing.MainDispatcherRule
@@ -31,6 +34,7 @@ class CanvasViewModelTest {
     private val canvasRepository = FakeCanvasRepository()
     private val roomRepository = FakeRoomRepository()
     private val userRepository = FakeUserRepository() // signed in as "me" / "Me"
+    private val moderationRepository = FakeModerationRepository()
 
     private val me = Participant(userId = "me", roomId = "r1")
     private val other = Participant(userId = "other", roomId = "r1")
@@ -40,6 +44,7 @@ class CanvasViewModelTest {
         canvasRepository,
         roomRepository,
         userRepository,
+        moderationRepository,
         CoroutineScope(mainDispatcherRule.testDispatcher),
         SavedStateHandle(mapOf("roomId" to "r1"))
     )
@@ -346,6 +351,87 @@ class CanvasViewModelTest {
      * back stack. It's protected and the public way in (ViewModelStore.put) is restricted API
      * whose visibility changed between lifecycle versions, so call it reflectively.
      */
+    // ---- Blocking hides a person for me only ----
+
+    @Test
+    fun blockedUser_strokesCursorAndMessages_areHidden() {
+        val mine = DrawPath(id = "p1", roomId = "r1", userId = "me")
+        val theirs = DrawPath(id = "p2", roomId = "r1", userId = "other")
+        val myMessage = ChatMessage(id = "m1", roomId = "r1", userId = "me", message = "hi")
+        val theirMessage = ChatMessage(id = "m2", roomId = "r1", userId = "other", message = "rude")
+        canvasRepository.canvasState.value = Result.success(CanvasState(paths = listOf(mine, theirs)))
+        canvasRepository.cursors.value = Result.success(listOf(cursor("other")))
+        canvasRepository.chat.value = Result.success(listOf(myMessage, theirMessage))
+        roomRepository.participants.value = Result.success(listOf(me, other))
+        moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
+
+        val state = createViewModel().uiState.value
+
+        assertEquals(listOf(mine), state.paths)
+        assertTrue(state.cursorPositions.isEmpty())
+        assertEquals(listOf(myMessage), state.chatMessages)
+        assertEquals(setOf("other"), state.blockedUserIds)
+    }
+
+    @Test
+    fun blockingAndUnblocking_hidesAndRestoresAtOnce() {
+        val theirs = DrawPath(id = "p2", roomId = "r1", userId = "other")
+        val theirMessage = ChatMessage(id = "m2", roomId = "r1", userId = "other", message = "hi")
+        canvasRepository.canvasState.value = Result.success(CanvasState(paths = listOf(theirs)))
+        canvasRepository.chat.value = Result.success(listOf(theirMessage))
+        roomRepository.participants.value = Result.success(listOf(me, other))
+        val viewModel = createViewModel()
+
+        viewModel.blockUser("other", "Ana")
+        assertTrue(viewModel.uiState.value.paths.isEmpty())
+        assertTrue(viewModel.uiState.value.chatMessages.isEmpty())
+
+        viewModel.unblockUser("other")
+        assertEquals(listOf(theirs), viewModel.uiState.value.paths)
+        assertEquals(listOf(theirMessage), viewModel.uiState.value.chatMessages)
+    }
+
+    @Test
+    fun newStrokesFromABlockedUser_stayHidden() {
+        moderationRepository.blockedUsers.value = Result.success(listOf(BlockedUser("other", "Ana")))
+        val viewModel = createViewModel()
+
+        canvasRepository.canvasState.value =
+            Result.success(CanvasState(paths = listOf(DrawPath(id = "p9", roomId = "r1", userId = "other"))))
+
+        assertTrue(viewModel.uiState.value.paths.isEmpty())
+    }
+
+    @Test
+    fun reportingAMessage_includesTheMessage() {
+        val viewModel = createViewModel()
+
+        viewModel.reportUser(
+            userId = "other",
+            userName = "Ana",
+            reason = Report.Reason.INAPPROPRIATE_MESSAGE,
+            details = "",
+            alsoBlock = false,
+            messageId = "m2",
+            messageText = "rude"
+        )
+
+        val report = moderationRepository.submittedReports.single()
+        assertEquals("r1", report.roomId)
+        assertEquals("m2", report.messageId)
+        assertEquals("rude", report.messageText)
+        assertEquals(Report.Reason.INAPPROPRIATE_MESSAGE, report.reason)
+    }
+
+    @Test
+    fun blockUser_offersUndo() {
+        val viewModel = createViewModel()
+
+        viewModel.blockUser("other", "Ana")
+
+        assertEquals("other", viewModel.uiState.value.moderationNotice?.undoBlockUserId)
+    }
+
     private fun clear(viewModel: CanvasViewModel) {
         CanvasViewModel::class.java.getDeclaredMethod("onCleared")
             .apply { isAccessible = true }

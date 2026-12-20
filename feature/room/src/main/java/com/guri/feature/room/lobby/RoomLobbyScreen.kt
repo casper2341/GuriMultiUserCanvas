@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -32,6 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -39,7 +44,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guri.core.common.AppConstants
+import com.guri.core.ui.components.ModerationNoticeEffect
 import com.guri.core.ui.components.ParticipantsList
+import com.guri.core.ui.components.ReportDialog
+import com.guri.core.ui.components.ReportTarget
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +59,15 @@ fun RoomLobbyScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val clipboardManager = LocalClipboardManager.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
+
+    ModerationNoticeEffect(
+        notice = uiState.moderationNotice,
+        snackbarHostState = snackbarHostState,
+        onUndoBlock = viewModel::unblockUser,
+        onShown = viewModel::consumeModerationNotice
+    )
 
     LaunchedEffect(uiState.wasKicked, uiState.roomEnded) {
         if (uiState.wasKicked || uiState.roomEnded) {
@@ -69,6 +86,7 @@ fun RoomLobbyScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(uiState.room?.name ?: "Room", style = MaterialTheme.typography.headlineSmall) },
@@ -173,7 +191,11 @@ fun RoomLobbyScreen(
                 onKick = viewModel::kick,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxWidth(),
+                blockedUserIds = uiState.blockedUserIds,
+                onReport = { reportTarget = ReportTarget(it.userId, it.userName) },
+                onBlock = { viewModel.blockUser(it.userId, it.userName) },
+                onUnblock = { viewModel.unblockUser(it.userId) }
             )
 
             Button(
@@ -195,6 +217,18 @@ fun RoomLobbyScreen(
                 )
             }
         }
+    }
+
+    reportTarget?.let { target ->
+        ReportDialog(
+            userName = target.userName,
+            isAlreadyBlocked = target.userId in uiState.blockedUserIds,
+            onDismiss = { reportTarget = null },
+            onSubmit = { reason, details, alsoBlock ->
+                viewModel.reportUser(target.userId, target.userName, reason, details, alsoBlock)
+                reportTarget = null
+            }
+        )
     }
 }
 

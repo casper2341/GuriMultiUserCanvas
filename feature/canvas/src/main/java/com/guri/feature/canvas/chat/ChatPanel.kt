@@ -1,6 +1,8 @@
 package com.guri.feature.canvas.chat
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -39,7 +45,9 @@ fun ChatPanel(
     messages: List<ChatMessage>,
     currentUserId: String,
     onSendMessage: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReportMessage: (ChatMessage) -> Unit = {},
+    onBlockUser: (ChatMessage) -> Unit = {}
 ) {
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -59,7 +67,12 @@ fun ChatPanel(
                 .padding(horizontal = 4.dp)
         ) {
             items(messages, key = { it.id }) { message ->
-                ChatMessageRow(message = message, isOwnMessage = message.userId == currentUserId)
+                ChatMessageRow(
+                    message = message,
+                    isOwnMessage = message.userId == currentUserId,
+                    onReport = { onReportMessage(message) },
+                    onBlock = { onBlockUser(message) }
+                )
             }
         }
 
@@ -99,8 +112,15 @@ fun ChatPanel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatMessageRow(message: ChatMessage, isOwnMessage: Boolean, modifier: Modifier = Modifier) {
+private fun ChatMessageRow(
+    message: ChatMessage,
+    isOwnMessage: Boolean,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     if (message.type == ChatMessage.MessageType.SYSTEM) {
         Text(
             text = message.message,
@@ -130,25 +150,55 @@ private fun ChatMessageRow(message: ChatMessage, isOwnMessage: Boolean, modifier
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(max = 260.dp)
-                .clip(bubbleShape)
-                .background(bubbleColor)
-                .padding(horizontal = 14.dp, vertical = 8.dp)
-        ) {
-            Column {
-                if (!isOwnMessage) {
+        // Long-press someone else's message to report it or block its sender.
+        var menuOpen by remember { mutableStateOf(false) }
+        Box {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 260.dp)
+                    .clip(bubbleShape)
+                    .background(bubbleColor)
+                    .then(
+                        if (isOwnMessage) Modifier
+                        else Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = { menuOpen = true },
+                            onLongClickLabel = "Report or block ${message.userName}"
+                        )
+                    )
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Column {
+                    if (!isOwnMessage) {
+                        Text(
+                            text = message.userName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     Text(
-                        text = message.userName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        text = message.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor
                     )
                 }
-                Text(
-                    text = message.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Report message") },
+                    leadingIcon = { Icon(Icons.Outlined.Flag, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onReport()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Block ${message.userName}") },
+                    leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onBlock()
+                    }
                 )
             }
         }
