@@ -252,6 +252,15 @@ class ScreenshotTest {
     }
 
     @Test
+    fun s14_canvasColours() {
+        val viewModel = canvasViewModel()
+        show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
+        composeRule.onNodeWithContentDescription("Brush colour").performClick()
+        composeRule.waitForIdle()
+        shootScreen("14_canvas_colours")
+    }
+
+    @Test
     fun s11_homeDark() {
         show(dark = true) { HomeScreen(onCreateRoom = {}, onJoinRoom = {}) }
         shoot("11_home_dark")

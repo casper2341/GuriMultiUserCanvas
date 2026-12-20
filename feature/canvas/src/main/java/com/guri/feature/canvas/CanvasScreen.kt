@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guri.core.common.AppConstants
 import com.guri.core.ui.components.BrushSizePicker
-import com.guri.core.ui.components.ColorSelector
+import com.guri.core.ui.components.ColorPicker
 import com.guri.core.ui.components.DrawingCanvas
 import com.guri.core.ui.components.DrawingToolSelector
 import com.guri.core.ui.components.ParticipantsList
@@ -176,37 +176,34 @@ fun CanvasScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                // Two rows, so everything is visible on a phone-width screen (~411dp):
-                //  1. all 7 tools + the brush-size button (current size; tap for all sizes)
-                //  2. colours + Undo / Redo / Clear, pinned on the right
-                // Each left-hand group scrolls sideways only if the screen is too narrow for it.
+                // Two rows, everything visible without scrolling on a phone-width screen:
+                //  1. all 7 tools
+                //  2. colour + brush-size buttons (each shows the current value; tap for all
+                //     choices), then Undo / Redo / Clear on the right
+                // The tool row scrolls sideways only on screens too narrow for all 7.
                 Column(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Box(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        DrawingToolSelector(
+                            selectedTool = uiState.currentTool,
+                            onToolSelected = viewModel::selectTool
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                            DrawingToolSelector(
-                                selectedTool = uiState.currentTool,
-                                onToolSelected = viewModel::selectTool
-                            )
-                        }
-                        ToolbarDivider()
+                        ColorPicker(
+                            colors = AppConstants.DEFAULT_COLORS,
+                            selectedColor = uiState.currentColor,
+                            onColorSelected = viewModel::selectColor
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         BrushSizePicker(
                             sizes = AppConstants.BRUSH_SIZES,
                             selectedSize = uiState.currentStrokeWidth,
                             onSizeSelected = viewModel::selectStrokeWidth
                         )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                            ColorSelector(
-                                colors = AppConstants.DEFAULT_COLORS,
-                                selectedColor = uiState.currentColor,
-                                onColorSelected = viewModel::selectColor
-                            )
-                        }
-                        ToolbarDivider()
+                        Spacer(modifier = Modifier.weight(1f))
                         ToolbarAction(Icons.AutoMirrored.Filled.Undo, "Undo", viewModel::undo)
                         ToolbarAction(Icons.AutoMirrored.Filled.Redo, "Redo", viewModel::redo)
                         ToolbarAction(
@@ -356,16 +353,6 @@ fun CanvasScreen(
             }
         }
     }
-}
-
-@Composable
-private fun ToolbarDivider() {
-    VerticalDivider(
-        modifier = Modifier
-            .padding(horizontal = 6.dp)
-            .height(28.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
 }
 
 @Composable
