@@ -83,6 +83,8 @@ JVM unit tests live in `src/test` of `core:data` (repository → network-service
 - Assert on `uiState.value` right after the call or fake update: the unconfined dispatcher runs everything eagerly, so no `advanceUntilIdle()` is needed.
 - `CanvasViewModelTest` calls `onCleared()` by reflection (`ViewModelStore.put` is restricted API whose visibility varies across lifecycle versions).
 
+End to end, the project skill `two-phone-test` (`.claude/skills/two-phone-test/`: `SKILL.md` plus the `ui.py` adb/uiautomator helper) runs the app on two emulators on the owner's Mac against the real Firebase project and walks the full checklist, including the Android 16 screen check. Update its steps when a label or flow it names changes.
+
 ### Conventions established across the codebase (follow these when adding to any vertical)
 
 - Every async network call returns `Result<T>` (`core.model.Result`) — wrap Firebase calls in `try/catch` returning `Result.success(...)`/`Result.error(...)`.
