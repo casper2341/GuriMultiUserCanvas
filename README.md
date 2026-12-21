@@ -40,7 +40,7 @@ core/network        → Firebase-backed service implementations
 core/model          → Plain Kotlin data models (User, DrawRoom, DrawPath, GameState, ...) and the Result<T> type
 core/common         → Shared constants and utilities, invite links, the game's rules
 core/testing        → Fakes and test helpers for unit tests
-hosting/            → Firebase Hosting site for invite links (not a Gradle module)
+firebase/           → Firebase security rules and their tests, and the website (invite links, privacy policy); not a Gradle module
 ```
 
 Dependencies flow one direction only: `app` → `feature:*` → `core:ui` / `core:data` → `core:network` → `core:model` / `core:common`.
@@ -69,156 +69,50 @@ This app requires a Firebase project for authentication, real-time sync, and sto
 
 #### Security rules
 
-**Firestore rules:** (Done — published to the console, including the `blocked` and `reports` rules for reporting and blocking)
+The rules live in files in `firebase/`, next to `firebase.json`:
+
+| File | Protects |
+|---|---|
+| `firebase/firestore.rules` | Firestore: profiles, block lists, reports, rooms and participants |
+| `firebase/database.rules.json` | Realtime Database: canvas strokes and the room lock, cursors, chat, Guess the drawing |
+| `firebase/storage.rules` | Storage: saved canvas images |
+
+**Publish them** (with the Firebase CLI, logged in, see [Invite links](#invite-links-firebase-hosting)):
 ```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
-
-      // Each user's own block list: only they can read or change it.
-      match /blocked/{blockedUserId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-      }
-    }
-
-    // Reports can only be created, by the signed-in reporter about someone else. Nobody can
-    // read, change or delete them from the app: review them in the Firebase console.
-    match /reports/{reportId} {
-      allow create: if request.auth != null &&
-        request.resource.data.reporterId == request.auth.uid &&
-        request.resource.data.reportedUserId is string &&
-        request.resource.data.reportedUserId != request.auth.uid &&
-        request.resource.data.reason in
-          ['SPAM', 'HARASSMENT', 'INAPPROPRIATE_DRAWING', 'INAPPROPRIATE_MESSAGE', 'OTHER'] &&
-        request.resource.data.details is string &&
-        request.resource.data.details.size() <= 500;
-    }
-
-    match /rooms/{roomId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null;
-      // The creator can change anything. Anyone else may only add or remove their
-      // own uid in participantIds (join / leave), and may only join an active,
-      // unlocked room that still has space.
-      allow update: if request.auth != null &&
-        (resource.data.creatorId == request.auth.uid || isJoining() || isLeaving());
-      allow delete: if request.auth != null && resource.data.creatorId == request.auth.uid;
-
-      function onlyParticipantIdsChanged() {
-        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantIds']);
-      }
-
-      function isJoining() {
-        return onlyParticipantIdsChanged() &&
-          request.resource.data.participantIds.toSet() ==
-            resource.data.participantIds.toSet().union([request.auth.uid].toSet()) &&
-          resource.data.get('isActive', true) == true &&
-          resource.data.get('isLocked', false) == false &&
-          request.resource.data.participantIds.size() <= resource.data.get('maxParticipants', 5);
-      }
-
-      function isLeaving() {
-        return onlyParticipantIdsChanged() &&
-          request.resource.data.participantIds.toSet() ==
-            resource.data.participantIds.toSet().difference([request.auth.uid].toSet());
-      }
-
-      match /participants/{participantId} {
-        allow read: if request.auth != null;
-        allow write: if request.auth != null &&
-          (request.auth.uid == participantId ||
-          get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorId == request.auth.uid);
-      }
-    }
-  }
-}
+cd firebase
+firebase deploy --only firestore:rules,database,storage
 ```
+This replaces the rules in the console, so change the files, not the console. Deploying only these three targets
+leaves the website and any Firestore indexes alone.
 
-**Realtime Database rules:** (Done — published to the console, including the `games` rules for Guess the drawing)
-
-In `games`, the host (the room's `creatorId`, mirrored under `canvas/{roomId}`) or the current drawer may write the game; everyone else may only add their own correct guess, once.
+**Test them** before publishing. `firebase/rules-tests/` checks every rule on the Firebase emulators (a `demo-`
+project, so no real data and no login); CI runs the same tests on every push. Needs Node 22 and Java 21+:
 ```
-{
-  "rules": {
-    "canvas": {
-      "$roomId": {
-        ".read": "auth != null",
-        ".write": "auth != null && (
-                    !data.exists() ||
-                    !data.child('isLocked').exists() ||
-                    data.child('isLocked').val() == false ||
-                    data.child('creatorId').val() == auth.uid
-                  )"
-      }
-    },
-    "cursors": {
-      "$roomId": {
-        ".read": "auth != null",
-        "$userId": {
-          ".write": "auth != null && auth.uid == $userId"
-        }
-      }
-    },
-    "chat": {
-      "$roomId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
-      }
-    },
-    "games": {
-      "$roomId": {
-        ".read": "auth != null",
-        ".write": "auth != null && (
-                    root.child('canvas').child($roomId).child('creatorId').val() == auth.uid ||
-                    data.child('drawerId').val() == auth.uid
-                  )",
-        "guesses": {
-          "$turn": {
-            "$userId": {
-              ".write": "auth != null && auth.uid == $userId && !data.exists() && newData.isNumber()"
-            }
-          }
-        }
-      }
-    }
-  }
-}
+cd firebase/rules-tests
+npm ci
+npm test
 ```
-
-**Storage rules:** (Done — published to the console)
-```
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /canvas/{roomId}/{allImages=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
-    }
-  }
-}
-```
+A rule change goes with a test change: a test that should now pass or fail, in `firestore.test.js`,
+`database.test.js` or `storage.test.js`.
 
 ### Invite links (Firebase Hosting)
 
 Invite links look like `https://gurimultiusercanvas.web.app/join/K7MP2QX9R`. The app makes them and opens them; the
-website that serves them lives in `hosting/`. Until it is deployed, a tapped link or a scanned QR code (which holds the same link) shows Firebase's
+website that serves them lives in `firebase/public/`. Until it is deployed, a tapped link or a scanned QR code (which holds the same link) shows Firebase's
 "Site not found" page; typing the code on the Join a Room screen always works.
 
-1. **Deploy the site** (once, and again whenever `hosting/` changes). On your Mac:
+1. **Deploy the site** (once, and again whenever `firebase/public/` changes). On your Mac:
    ```
    npm install -g firebase-tools
    firebase login
-   cd hosting
+   cd firebase
    firebase deploy --only hosting
    ```
    The link then opens a page with the room code and an **Open in Guri Canvas** button.
 2. **Let Android open links straight in the app.** Android only does this once the site's `assetlinks.json` lists
    the fingerprint of the key the app is signed with.
    - Print it: `./gradlew :app:signingReport` and copy the `SHA-256` line of the `debug` variant.
-   - Paste it over `REPLACE_WITH_YOUR_DEBUG_SHA256` in `hosting/public/.well-known/assetlinks.json` and deploy again.
+   - Paste it over `REPLACE_WITH_YOUR_DEBUG_SHA256` in `firebase/public/.well-known/assetlinks.json` and deploy again.
    - When the app goes on Google Play, add Play's **App signing key** SHA-256 (Play Console → Test and release →
      App integrity) as a second entry in the same list.
    - Check it: `adb shell pm verify-app-links --re-verify com.guri.gurimultiusercanvas`, then
@@ -261,7 +155,7 @@ The fingerprint is public by design (it identifies the app, it can't sign anythi
 - ✅ Live cursors and in-room chat
 - ✅ Host controls — lock the canvas, kick a participant, end the session — enforced in the security rules
 - ✅ Export — render the canvas to PNG and upload it to Firebase Storage
-- ✅ Invite friends — a QR code, a link and the share sheet from the lobby; a link opens the app and joins the room (after sign-in if needed). The website in `hosting/` is deployed; `assetlinks.json` has the debug build's fingerprint, so links open the app directly, see [Invite links](#invite-links-firebase-hosting)
+- ✅ Invite friends — a QR code, a link and the share sheet from the lobby; a link opens the app and joins the room (after sign-in if needed). The website in `firebase/` is deployed; `assetlinks.json` has the debug build's fingerprint, so links open the app directly, see [Invite links](#invite-links-firebase-hosting)
 - ✅ Guess the drawing — a party game: the host starts it from the lobby, players take turns drawing a secret word while the rest guess in the banner or the chat, with a timer, points for fast guesses and a leaderboard
 - ✅ Share as image — send the drawing as a PNG to any app (WhatsApp, Instagram, Gmail…) through the Android share sheet, with an invite link while the room is open; nothing is uploaded
 - ✅ Report and block — report a participant or a chat message (stored in Firestore `reports` for review in the console); block someone to hide their strokes, cursor and messages for you

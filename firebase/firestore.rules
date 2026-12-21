@@ -1,0 +1,67 @@
+// Published with `firebase deploy --only firestore:rules,database,storage` from this folder.
+// Tested by rules-tests/ against the emulators: change the rules and the tests together.
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+
+      // Each user's own block list: only they can read or change it.
+      match /blocked/{blockedUserId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Reports can only be created, by the signed-in reporter about someone else. Nobody can
+    // read, change or delete them from the app: review them in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if request.auth != null &&
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.reportedUserId is string &&
+        request.resource.data.reportedUserId != request.auth.uid &&
+        request.resource.data.reason in
+          ['SPAM', 'HARASSMENT', 'INAPPROPRIATE_DRAWING', 'INAPPROPRIATE_MESSAGE', 'OTHER'] &&
+        request.resource.data.details is string &&
+        request.resource.data.details.size() <= 500;
+    }
+
+    match /rooms/{roomId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      // The creator can change anything. Anyone else may only add or remove their
+      // own uid in participantIds (join / leave), and may only join an active,
+      // unlocked room that still has space.
+      allow update: if request.auth != null &&
+        (resource.data.creatorId == request.auth.uid || isJoining() || isLeaving());
+      allow delete: if request.auth != null && resource.data.creatorId == request.auth.uid;
+
+      function onlyParticipantIdsChanged() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantIds']);
+      }
+
+      function isJoining() {
+        return onlyParticipantIdsChanged() &&
+          request.resource.data.participantIds.toSet() ==
+            resource.data.participantIds.toSet().union([request.auth.uid].toSet()) &&
+          resource.data.get('isActive', true) == true &&
+          resource.data.get('isLocked', false) == false &&
+          request.resource.data.participantIds.size() <= resource.data.get('maxParticipants', 5);
+      }
+
+      function isLeaving() {
+        return onlyParticipantIdsChanged() &&
+          request.resource.data.participantIds.toSet() ==
+            resource.data.participantIds.toSet().difference([request.auth.uid].toSet());
+      }
+
+      match /participants/{participantId} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null &&
+          (request.auth.uid == participantId ||
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorId == request.auth.uid);
+      }
+    }
+  }
+}

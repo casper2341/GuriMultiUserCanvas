@@ -1,4 +1,5 @@
-# Unit tests (and screenshot tests), then Android lint, on every push and pull request to master.
+# On every push and pull request to master: unit tests (and screenshot tests), then Android lint;
+# and, in a second job that runs alongside, the Firebase security rules tests on the emulators.
 name: Tests
 
 on:
@@ -42,3 +43,27 @@ jobs:
           path: |
             **/build/reports/tests/
             **/build/reports/lint-results-debug.html
+
+  # The rules in firebase/ (Firestore, Realtime Database, Storage) against firebase/rules-tests/,
+  # on the Firebase emulators with a demo project: no real Firebase project or secrets.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: firebase/rules-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: firebase/rules-tests/package-lock.json
+      # The emulators are Java programs.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: Rules tests
+        run: npm test

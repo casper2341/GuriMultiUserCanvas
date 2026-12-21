@@ -40,4 +40,7 @@ service-account*.json
 /feature/canvas/build/
 /feature/room/build/
 # Firebase CLI deploy cache
-hosting/.firebase/
+firebase/.firebase/
+# Firebase CLI debug logs and the rules tests' npm packages
+firebase/**/*-debug.log
+firebase/rules-tests/node_modules/

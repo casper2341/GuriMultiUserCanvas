@@ -1,0 +1,12 @@
+// Published with `firebase deploy --only firestore:rules,database,storage` from this folder.
+// Tested by rules-tests/ against the emulators: change the rules and the tests together.
+
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /canvas/{roomId}/{allImages=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+  }
+}

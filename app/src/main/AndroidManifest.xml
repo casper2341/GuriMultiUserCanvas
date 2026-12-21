@@ -28,7 +28,7 @@
             </intent-filter>
 
             <!-- Room invite links (core:common RoomInvite): opened in the app once
-                 hosting/public/.well-known/assetlinks.json lists this app's signing fingerprint. -->
+                 firebase/public/.well-known/assetlinks.json lists this app's signing fingerprint. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 

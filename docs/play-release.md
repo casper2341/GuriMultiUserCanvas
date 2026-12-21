@@ -5,7 +5,7 @@ What's in the repo already:
 - Release builds are signed with an upload key read from environment variables (`app/build.gradle.kts`), so no key or password is ever in git.
 - `.github/workflows/ci.yml` runs every unit test on each push and pull request.
 - `.github/workflows/release.yml` builds a signed app bundle when you push a `v*` tag and uploads it to the **internal testing** track as a draft.
-- `hosting/public/privacy.html` is the privacy policy page.
+- `firebase/public/privacy.html` is the privacy policy page.
 
 What only you can do is below, in order. Steps 1–5 are one-time.
 
@@ -21,8 +21,8 @@ Play App Signing keeps the real app signing key at Google. This upload key only 
 
 ## 2. Privacy policy
 
-1. In `hosting/public/privacy.html`, replace both `CONTACT_EMAIL` with the address you want users to write to.
-2. From `hosting/`, run `firebase deploy --only hosting`.
+1. In `firebase/public/privacy.html`, replace both `CONTACT_EMAIL` with the address you want users to write to.
+2. From `firebase/`, run `firebase deploy --only hosting`.
 3. The policy is then at `https://gurimultiusercanvas.web.app/privacy.html`.
 
 ## 3. Create the app in Play Console and upload the first bundle by hand
@@ -45,7 +45,7 @@ Once Play signs the app, installs from Play carry Google's key, not your Mac's d
 
 1. **Firebase console** → Project settings → your Android app → Add fingerprint: add the SHA-1 and SHA-256.
 2. **Google Cloud console** → APIs & Services → Credentials → the Android API key: add the package with the new SHA-1 (it's restricted to your Mac's debug SHA-1 today, so Play builds would be refused without this).
-3. **Invite links:** add the SHA-256 to `hosting/public/.well-known/assetlinks.json` (next to the debug one) and redeploy hosting. Tell Claude and it will make the change.
+3. **Invite links:** add the SHA-256 to `firebase/public/.well-known/assetlinks.json` (next to the debug one) and redeploy hosting. Tell Claude and it will make the change.
 
 ## 5. Let GitHub publish
 

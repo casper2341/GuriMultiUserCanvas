@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "canvas": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || !data.child('isLocked').exists() || data.child('isLocked').val() == false || data.child('creatorId').val() == auth.uid)"
+      }
+    },
+    "cursors": {
+      "$roomId": {
+        ".read": "auth != null",
+        "$userId": {
+          ".write": "auth != null && auth.uid == $userId"
+        }
+      }
+    },
+    "chat": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "games": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('canvas').child($roomId).child('creatorId').val() == auth.uid || data.child('drawerId').val() == auth.uid)",
+        "guesses": {
+          "$turn": {
+            "$userId": {
+              ".write": "auth != null && auth.uid == $userId && !data.exists() && newData.isNumber()"
+            }
+          }
+        }
+      }
+    }
+  }
+}

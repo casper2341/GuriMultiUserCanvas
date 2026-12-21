@@ -4,13 +4,13 @@ package com.guri.core.common
  * Invite links to a room.
  *
  * A link is `https://gurimultiusercanvas.web.app/join/{code}`. It is served by Firebase Hosting (the
- * files are in `hosting/` at the repository root), and once `assetlinks.json` there lists the app's
+ * files are in `firebase/` at the repository root), and once `assetlinks.json` there lists the app's
  * signing fingerprint, Android opens it straight in the app. Until then, or on a phone without the
  * app, the link shows a web page with the code and an "Open in Guri Canvas" button, which uses the
  * `guricanvas://join/{code}` scheme.
  *
  * Both forms are declared as intent filters on `MainActivity`: change [HOST] and [SCHEME] together
- * with `app/src/main/AndroidManifest.xml` and `hosting/`.
+ * with `app/src/main/AndroidManifest.xml` and `firebase/`.
  */
 object RoomInvite {
     const val HOST = "gurimultiusercanvas.web.app"
