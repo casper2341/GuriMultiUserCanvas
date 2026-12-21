@@ -27,15 +27,36 @@ service cloud.firestore {
         request.resource.data.details.size() <= 500;
     }
 
+    // The unique index of room codes: roomCodes/{code} = { roomId, creatorId }. A code can be
+    // claimed once, together with its room, and is never changed or released afterwards.
+    match /roomCodes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null &&
+        request.resource.data.keys().hasOnly(['roomId', 'creatorId']) &&
+        request.resource.data.creatorId == request.auth.uid &&
+        request.resource.data.roomId is string &&
+        getAfter(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)).data.code == code;
+    }
+
     match /rooms/{roomId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null;
+      // A new room must claim its code in the same write (RoomNetworkServiceImpl.createRoom's
+      // transaction), so two rooms can never share one.
+      allow create: if request.auth != null && claimsItsCode();
       // The creator can change anything. Anyone else may only add or remove their
       // own uid in participantIds (join / leave), and may only join an active,
       // unlocked room that still has space.
       allow update: if request.auth != null &&
         (resource.data.creatorId == request.auth.uid || isJoining() || isLeaving());
       allow delete: if request.auth != null && resource.data.creatorId == request.auth.uid;
+
+      function claimsItsCode() {
+        let claim = /databases/$(database)/documents/roomCodes/$(request.resource.data.code);
+        return request.resource.data.code is string &&
+          !exists(claim) &&
+          existsAfter(claim) &&
+          getAfter(claim).data.roomId == roomId;
+      }
 
       function onlyParticipantIdsChanged() {
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantIds']);

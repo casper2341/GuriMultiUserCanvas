@@ -1,6 +1,8 @@
 package com.guri.core.network.service.impl
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.ListenerRegistration
+import com.guri.core.common.AppConstants
 import com.google.firebase.firestore.FirebaseFirestore
 import com.guri.core.model.Result
 import com.guri.core.model.User
@@ -18,7 +20,7 @@ class UserNetworkServiceImpl @Inject constructor(
     private val firestore: FirebaseFirestore
 ) : UserNetworkService {
     
-    private val usersCollection = firestore.collection("users")
+    private val usersCollection = firestore.collection(AppConstants.FIREBASE_USERS_PATH)
     
     override suspend fun getCurrentUser(): Result<User> {
         return try {
@@ -89,10 +91,15 @@ class UserNetworkServiceImpl @Inject constructor(
     }
     
     override fun observeCurrentUser(): Flow<Result<User>> = callbackFlow {
+        // The profile listener of whoever is signed in now: replaced when that changes, and removed
+        // with the flow (it used to be left running, still reading, after every sign-in change).
+        var profileListener: ListenerRegistration? = null
         val authStateListener = FirebaseAuth.AuthStateListener { auth ->
+            profileListener?.remove()
+            profileListener = null
             val firebaseUser = auth.currentUser
             if (firebaseUser != null) {
-                usersCollection.document(firebaseUser.uid)
+                profileListener = usersCollection.document(firebaseUser.uid)
                     .addSnapshotListener { snapshot, error ->
                         if (error != null) {
                             trySend(Result.error(error))
@@ -121,6 +128,7 @@ class UserNetworkServiceImpl @Inject constructor(
         
         awaitClose {
             firebaseAuth.removeAuthStateListener(authStateListener)
+            profileListener?.remove()
         }
     }
     

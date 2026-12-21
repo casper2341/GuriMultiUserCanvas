@@ -28,6 +28,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions {
+        unitTests {
+            // Robolectric needs the merged manifest: Firebase finds its components through it.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -50,4 +56,16 @@ dependencies {
     // Coroutines
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+
+    // Tests run the real services against the Firebase emulators (see FirebaseEmulator.kt).
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.kotlinx.coroutines.test)
 } 
+// With the emulators running (firebase emulators:exec sets these), the tests talk to live servers:
+// always run them, rather than reuse the results of a run that skipped them for lack of emulators.
+tasks.withType<Test>().configureEach {
+    val emulators = System.getenv("FIRESTORE_EMULATOR_HOST")
+    inputs.property("firebaseEmulators", emulators ?: "none")
+    if (emulators != null) outputs.upToDateWhen { false }
+}

@@ -73,7 +73,7 @@ The rules live in files in `firebase/`, next to `firebase.json`:
 
 | File | Protects |
 |---|---|
-| `firebase/firestore.rules` | Firestore: profiles, block lists, reports, rooms and participants |
+| `firebase/firestore.rules` | Firestore: profiles, block lists, reports, rooms, room codes and participants |
 | `firebase/database.rules.json` | Realtime Database: canvas strokes and the room lock, cursors, chat, Guess the drawing |
 | `firebase/storage.rules` | Storage: saved canvas images |
 
@@ -94,6 +94,24 @@ npm test
 ```
 A rule change goes with a test change: a test that should now pass or fail, in `firestore.test.js`,
 `database.test.js` or `storage.test.js`.
+
+**Publish the rules together with an app update that needs them.** Since 2026-12-21 a room is created in one
+transaction with its `roomCodes/{code}` document, which keeps codes unique, and the rules refuse a room without
+one: an older build of the app can't create rooms under the new Firestore rules, and the new build can't
+under the old ones.
+
+#### Firebase code tests
+
+The app's own Firebase code (`core:network`: rooms, canvas, game, moderation, users) has tests that run the real
+services, as several signed-in phones at once, against the same emulators and rules. Without the emulators they
+are skipped, so `./gradlew test` works anywhere. To run them (Node 22 and Java 25, as above):
+```
+cd firebase/rules-tests
+npm ci
+npm run test:android
+```
+CI runs them after the rules tests and fails if any were skipped. Saving the canvas to Storage isn't covered:
+the Storage SDK can't upload from a desktop JVM, only from a phone.
 
 ### Invite links (Firebase Hosting)
 
@@ -141,6 +159,8 @@ The fingerprint is public by design (it identifies the app, it can't sign anythi
 
 # Run unit tests for a single module
 ./gradlew :core:data:test
+
+# core:network's tests need the Firebase emulators (skipped otherwise), see "Firebase code tests"
 
 # Run instrumented tests (requires a connected device/emulator)
 ./gradlew :app:connectedDebugAndroidTest

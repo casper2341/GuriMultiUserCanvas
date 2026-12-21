@@ -3,6 +3,7 @@ package com.guri.core.network.service.impl
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.guri.core.common.AppConstants
 import com.guri.core.model.DrawRoom
 import com.guri.core.model.Participant
@@ -24,6 +25,10 @@ class RoomNetworkServiceImpl @Inject constructor(
 
     private val roomsCollection = firestore.collection(AppConstants.FIREBASE_ROOMS_PATH)
 
+    // One document per code ever used, holding its room's id: the unique index for room codes
+    // (a query can't run inside a transaction, a document read can).
+    private val roomCodesCollection = firestore.collection(AppConstants.FIREBASE_ROOM_CODES_PATH)
+
     private fun participantsCollection(roomId: String) =
         roomsCollection.document(roomId).collection(AppConstants.FIREBASE_PARTICIPANTS_PATH)
 
@@ -32,15 +37,22 @@ class RoomNetworkServiceImpl @Inject constructor(
 
     override suspend fun createRoom(room: DrawRoom): Result<DrawRoom> {
         return try {
-            val docRef = roomsCollection.document()
-            val newRoom = room.copy(
-                id = docRef.id,
-                participantIds = listOf(room.creatorId),
-                isActive = true,
-                isLocked = false,
-                createdAt = System.currentTimeMillis()
-            )
-            docRef.set(newRoom).await()
+            // Claim the code and create the room in one transaction. If another phone claimed
+            // the same code first, try again with a fresh one: two rooms never share a code.
+            var code = room.code
+            var newRoom: DrawRoom? = null
+            for (attempt in 1..MAX_CODE_ATTEMPTS) {
+                if (code.isBlank() || attempt > 1) {
+                    code = when (val fresh = generateRoomCode()) {
+                        is Result.Success -> fresh.data
+                        is Result.Error -> return fresh
+                        Result.Loading -> continue
+                    }
+                }
+                newRoom = createWithCode(room.copy(code = code))
+                if (newRoom != null) break
+            }
+            if (newRoom == null) return Result.error(Exception("Failed to generate a unique room code"))
 
             val creatorParticipant = Participant(
                 userId = room.creatorId,
@@ -59,6 +71,33 @@ class RoomNetworkServiceImpl @Inject constructor(
             Result.success(newRoom)
         } catch (e: Exception) {
             Result.error(e)
+        }
+    }
+
+    /** Creates the room under [DrawRoom.code], or returns null if that code is already taken. */
+    private suspend fun createWithCode(room: DrawRoom): DrawRoom? {
+        val roomRef = roomsCollection.document()
+        val codeRef = roomCodesCollection.document(room.code)
+        val newRoom = room.copy(
+            id = roomRef.id,
+            participantIds = listOf(room.creatorId),
+            isActive = true,
+            isLocked = false,
+            createdAt = System.currentTimeMillis()
+        )
+        return try {
+            firestore.runTransaction { txn ->
+                if (txn.get(codeRef).exists()) return@runTransaction null
+                txn.set(codeRef, mapOf("roomId" to roomRef.id, "creatorId" to room.creatorId))
+                txn.set(roomRef, newRoom)
+                newRoom
+            }.await()
+        } catch (e: FirebaseFirestoreException) {
+            // When two phones claim the same code at once, the loser's commit is refused by the
+            // rules (the code is now claimed) rather than retried, so it arrives as PERMISSION_DENIED.
+            // If the code now belongs to another room, that was the race: try another code.
+            val claimedBy = runCatching { codeRef.get().await().getString("roomId") }.getOrNull()
+            if (claimedBy != null && claimedBy != roomRef.id) null else throw e
         }
     }
 
@@ -225,8 +264,11 @@ class RoomNetworkServiceImpl @Inject constructor(
                 val code = (1..AppConstants.ROOM_CODE_LENGTH)
                     .map { charset[Random.nextInt(charset.length)] }
                     .joinToString("")
+                // Rooms made before roomCodes existed have no code document, so check them too.
+                // A code that passes can still be claimed first by someone else: createRoom's
+                // transaction is what makes it unique.
                 val existing = roomsCollection.whereEqualTo("code", code).limit(1).get().await()
-                if (existing.isEmpty) {
+                if (existing.isEmpty && !roomCodesCollection.document(code).get().await().exists()) {
                     return Result.success(code)
                 }
             }
@@ -244,5 +286,9 @@ class RoomNetworkServiceImpl @Inject constructor(
         } catch (e: Exception) {
             Result.error(e)
         }
+    }
+
+    private companion object {
+        const val MAX_CODE_ATTEMPTS = 5
     }
 }

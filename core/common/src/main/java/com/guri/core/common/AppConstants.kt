@@ -31,6 +31,7 @@ object AppConstants {
     // Firebase paths
     const val FIREBASE_USERS_PATH = "users"
     const val FIREBASE_ROOMS_PATH = "rooms"
+    const val FIREBASE_ROOM_CODES_PATH = "roomCodes" // roomCodes/{code} = { roomId, creatorId }
     const val FIREBASE_PARTICIPANTS_PATH = "participants"
     const val FIREBASE_CANVAS_PATH = "canvas"
     const val FIREBASE_CURSORS_PATH = "cursors"

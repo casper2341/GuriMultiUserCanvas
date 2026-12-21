@@ -1,5 +1,6 @@
 # On every push and pull request to master: unit tests (and screenshot tests), then Android lint;
-# and, in a second job that runs alongside, the Firebase security rules tests on the emulators.
+# and, in a second job that runs alongside, the Firebase security rules tests and the app's own
+# Firebase code (core:network) on the emulators.
 name: Tests
 
 on:
@@ -45,10 +46,11 @@ jobs:
             **/build/reports/lint-results-debug.html
 
   # The rules in firebase/ (Firestore, Realtime Database, Storage) against firebase/rules-tests/,
-  # on the Firebase emulators with a demo project: no real Firebase project or secrets.
+  # then core:network's tests (the app's real Firebase calls, under the same rules), on the
+  # Firebase emulators with a demo project: no real Firebase project or secrets.
   rules:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: firebase/rules-tests
@@ -64,6 +66,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
       - name: Rules tests
         run: npm test
+      - name: Firebase code tests
+        run: npm run test:android
+      # Without the emulators these tests skip themselves, so make sure none did here.
+      - name: None skipped
+        working-directory: .
+        run: |
+          ls core/network/build/test-results/testDebugUnitTest/*.xml
+          ! grep -l 'skipped="[1-9]' core/network/build/test-results/testDebugUnitTest/*.xml

@@ -19,7 +19,7 @@ async function seed(path, data) {
 
 const room = (overrides = {}) => ({
   id: 'r1',
-  roomCode: 'K7MP2QX9R',
+  code: 'K7MP2QX9R',
   creatorId: 'alice',
   creatorName: 'Alice',
   participantIds: ['alice'],
@@ -104,11 +104,55 @@ describe('reports', () => {
   });
 });
 
+// What RoomNetworkServiceImpl.createRoom's transaction writes: the code's claim and the room, together.
+function createRoom(firestore, roomId, data, claim = { roomId, creatorId: data.creatorId }) {
+  const batch = firestore.batch();
+  batch.set(firestore.doc(`roomCodes/${data.code}`), claim);
+  batch.set(firestore.doc(`rooms/${roomId}`), data);
+  return batch.commit();
+}
+
+describe('room codes', () => {
+  test('a room can\'t be created without claiming its code', async () => {
+    await assertFails(db('alice').doc('rooms/r1').set(room()));
+  });
+
+  test('a code that is already claimed can\'t be used again', async () => {
+    await assertSucceeds(createRoom(db('alice'), 'r1', room()));
+    await assertFails(createRoom(db('bob'), 'r2', room({ id: 'r2', creatorId: 'bob' })));
+    await assertFails(db('bob').doc('rooms/r2').set(room({ id: 'r2', creatorId: 'bob' })));
+  });
+
+  test('a claim can\'t be overwritten, moved or deleted, even by its owner', async () => {
+    await assertSucceeds(createRoom(db('alice'), 'r1', room()));
+    await assertFails(db('bob').doc('roomCodes/K7MP2QX9R').set({ roomId: 'r2', creatorId: 'bob' }));
+    await assertFails(db('alice').doc('roomCodes/K7MP2QX9R').set({ roomId: 'r9', creatorId: 'alice' }));
+    await assertFails(db('alice').doc('roomCodes/K7MP2QX9R').delete());
+  });
+
+  test('a claim must name its own room, with that code, for the signed-in creator', async () => {
+    // Claiming for someone else, or for a room with another code, or with extra fields.
+    await assertFails(createRoom(db('alice'), 'r1', room(), { roomId: 'r1', creatorId: 'bob' }));
+    await assertFails(createRoom(db('alice'), 'r1', room(), { roomId: 'r2', creatorId: 'alice' }));
+    await assertFails(createRoom(db('alice'), 'r1', room(), { roomId: 'r1', creatorId: 'alice', extra: 1 }));
+    // A bare claim with no room to go with it.
+    await assertFails(db('alice').doc('roomCodes/AAAAAAAAA').set({ roomId: 'nope', creatorId: 'alice' }));
+  });
+
+  test('anyone signed in can check whether a code is taken; nobody can list them all', async () => {
+    await assertSucceeds(createRoom(db('alice'), 'r1', room()));
+    await assertSucceeds(db('bob').doc('roomCodes/K7MP2QX9R').get());
+    await assertSucceeds(db('bob').doc('roomCodes/UNUSED234').get());
+    await assertFails(db('bob').collection('roomCodes').get());
+    await assertFails(db(null).doc('roomCodes/K7MP2QX9R').get());
+  });
+});
+
 describe('rooms', () => {
   test('a signed-in user can create a room and anyone signed in can read it', async () => {
-    await assertSucceeds(db('alice').doc('rooms/r1').set(room()));
+    await assertSucceeds(createRoom(db('alice'), 'r1', room()));
     await assertSucceeds(db('bob').doc('rooms/r1').get());
-    await assertSucceeds(db('bob').collection('rooms').where('roomCode', '==', 'K7MP2QX9R').get());
+    await assertSucceeds(db('bob').collection('rooms').where('code', '==', 'K7MP2QX9R').get());
     await assertFails(db(null).doc('rooms/r1').get());
   });
 
