@@ -192,7 +192,8 @@ class ScreenshotTest {
 
     @Test
     fun s01_signIn() {
-        show { SignInScreen(onSignedIn = {}, viewModel = AuthViewModel(FakeUserRepository())) }
+        val viewModel = AuthViewModel(FakeUserRepository())
+        show { SignInScreen(onSignedIn = {}, viewModel = viewModel) }
         shoot("01_sign_in")
     }
 

@@ -48,7 +48,12 @@ class UserNetworkServiceImpl @Inject constructor(
             val firebaseUser = authResult.user
             if (firebaseUser != null) {
                 val newUser = createUserFromFirebaseUser(firebaseUser)
-                usersCollection.document(newUser.id).set(newUser).await()
+                // A transaction, not a plain set(): Firestore hears about the new user a moment after
+                // the sign-in returns, and a set() sent before that is queued for the previous user
+                // (nobody), so it is never sent and the sign-in never finishes. A transaction takes
+                // the token that is current when it commits.
+                val ref = usersCollection.document(newUser.id)
+                firestore.runTransaction { it.set(ref, newUser); null }.await()
                 Result.success(newUser)
             } else {
                 Result.error(Exception("Failed to sign in anonymously"))
@@ -141,4 +146,4 @@ class UserNetworkServiceImpl @Inject constructor(
             isAnonymous = firebaseUser.isAnonymous
         )
     }
-} 
+}

@@ -1,5 +1,6 @@
 package com.guri.feature.room.lobby
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -23,16 +24,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.guri.core.common.RoomInvite
 import com.guri.core.model.DrawRoom
 import com.guri.core.ui.QrCode
+import kotlinx.coroutines.launch
 
 /**
  * The lobby's invite window: a QR code of the room's link for someone in the same room to scan with
@@ -45,7 +48,8 @@ fun InviteDialog(
     onLinkCopied: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val link = RoomInvite.link(room.code)
 
     AlertDialog(
@@ -83,10 +87,16 @@ fun InviteDialog(
                     modifier = Modifier.widthIn(max = 280.dp)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        clipboardManager.setText(AnnotatedString(link))
-                        onLinkCopied()
-                    }) {
+                    OutlinedButton(
+                        // Material 3.5 made outlined buttons grey; keep this one in the brand colour.
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(ClipData.newPlainText("Invite link", link).toClipEntry())
+                                onLinkCopied()
+                            }
+                        }
+                    ) {
                         Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Copy link", modifier = Modifier.padding(start = 8.dp))
                     }

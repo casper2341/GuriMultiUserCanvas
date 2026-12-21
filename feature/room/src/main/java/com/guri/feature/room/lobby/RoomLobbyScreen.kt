@@ -1,5 +1,6 @@
 package com.guri.feature.room.lobby
 
+import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,10 +44,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.guri.core.common.AppConstants
 import com.guri.core.common.RoomInvite
 import com.guri.core.ui.components.ModerationNoticeEffect
@@ -65,7 +66,7 @@ fun RoomLobbyScreen(
     viewModel: RoomLobbyViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val snackbarHostState = remember { SnackbarHostState() }
     var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
     var showInvite by remember { mutableStateOf(false) }
@@ -156,7 +157,9 @@ fun RoomLobbyScreen(
                                 style = MaterialTheme.typography.displaySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer
                             )
-                            IconButton(onClick = { clipboardManager.setText(AnnotatedString(room.code)) }) {
+                            IconButton(onClick = {
+                                scope.launch { clipboard.setClipEntry(ClipData.newPlainText("Room code", room.code).toClipEntry()) }
+                            }) {
                                 Icon(
                                     Icons.Filled.ContentCopy,
                                     contentDescription = "Copy room code",

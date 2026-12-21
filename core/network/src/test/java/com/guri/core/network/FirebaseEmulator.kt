@@ -52,7 +52,6 @@ class FirebaseEmulator private constructor(val app: FirebaseApp) {
         private val STORAGE by lazy { hostOf("FIREBASE_STORAGE_EMULATOR_HOST") }
 
         private val appCount = AtomicInteger()
-        private val liveApps = mutableListOf<FirebaseApp>()
 
         /** Skips the calling test unless the emulators are running. */
         fun assumeRunning() {
@@ -78,19 +77,18 @@ class FirebaseEmulator private constructor(val app: FirebaseApp) {
                 }
                 Thread.sleep(5)
             }
-            try {
-                runBlocking { test.await() } // rethrows the body's failure
-            } finally {
-                // One test's phones mustn't linger into the next: each holds connections and threads.
-                synchronized(liveApps) { liveApps.toList().also { liveApps.clear() } }.forEach { runCatching { it.delete() } }
-            }
+            runBlocking { test.await() } // rethrows the body's failure
         }
 
         /** A new user, signed in anonymously, as the app does. */
         suspend fun signedInUser(): FirebaseEmulator =
             newPhone().also { it.auth.signInAnonymously().await() }
 
-        /** A new phone with nobody signed in yet. */
+        /**
+         * A new phone with nobody signed in yet. Its app is never deleted: firebase-auth 25 keeps
+         * apps given to useEmulator in a process-wide object, and once one is deleted, useEmulator
+         * fails for every app made afterwards.
+         */
         fun newPhone(): FirebaseEmulator {
             assumeRunning()
             val options = FirebaseOptions.Builder()
@@ -103,7 +101,6 @@ class FirebaseEmulator private constructor(val app: FirebaseApp) {
             val app = FirebaseApp.initializeApp(
                 RuntimeEnvironment.getApplication(), options, "user-${appCount.incrementAndGet()}"
             )
-            synchronized(liveApps) { liveApps += app }
             return FirebaseEmulator(app)
         }
     }

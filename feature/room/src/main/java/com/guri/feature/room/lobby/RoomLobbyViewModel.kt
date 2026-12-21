@@ -170,7 +170,7 @@ class RoomLobbyViewModel @Inject constructor(
 
     private fun onGameChanged(game: GameState?) {
         val running = game != null && game.status != GameState.Status.FINISHED
-        val isNew = running && gameSeen && game?.gameId != knownGameId
+        val isNew = running && gameSeen && game.gameId != knownGameId
         gameSeen = true
         knownGameId = game?.gameId
         _uiState.value = _uiState.value.copy(

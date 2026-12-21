@@ -8,7 +8,8 @@ plugins {
 
 android {
     namespace = "com.guri.gurimultiusercanvas"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.guri.gurimultiusercanvas"

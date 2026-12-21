@@ -25,6 +25,8 @@ class UserNetworkServiceImplTest {
         val phone = FirebaseEmulator.newPhone()
         val bob = FirebaseEmulator.signedInUser()
 
+        // Writes the profile straight after signing in. With a plain set() this hung about half
+        // the time: the write reached Firestore before it had heard about the new user.
         val me = phone.users().signInAnonymously().get()
 
         assertEquals(phone.uid, me.id)

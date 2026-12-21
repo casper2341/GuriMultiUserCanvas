@@ -292,7 +292,12 @@ private fun Results(
     }
     if (isHost) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = onEndGame, modifier = Modifier.weight(1f)) { Text("Free drawing") }
+            OutlinedButton(
+                onClick = onEndGame,
+                // Material 3.5 made outlined buttons grey; keep this one in the brand colour.
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                modifier = Modifier.weight(1f)
+            ) { Text("Free drawing") }
             FilledTonalButton(
                 onClick = onPlayAgain,
                 colors = ButtonDefaults.filledTonalButtonColors(
