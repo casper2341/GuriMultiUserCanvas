@@ -1,4 +1,4 @@
-# Unit tests (and screenshot tests) on every push and pull request to master.
+# Unit tests (and screenshot tests), then Android lint, on every push and pull request to master.
 name: Tests
 
 on:
@@ -16,9 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          # Not 25: Robolectric 4.12 (the screenshot tests) can't read Java 25 classes, crashes,
-          # and the test run then hangs. 21 is what the cloud sessions use.
-          java-version: 21
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v4
 
       # :app needs a google-services.json to build; tests never talk to Firebase, so a
@@ -32,9 +30,15 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
-      - name: Test reports
+      # Fails on any lint error (warnings are reported, not fatal). Reports: */build/reports/lint-results-debug.html
+      - name: Lint
+        run: ./gradlew lintDebug
+
+      - name: Reports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-reports
-          path: '**/build/reports/tests/'
+          name: reports
+          path: |
+            **/build/reports/tests/
+            **/build/reports/lint-results-debug.html

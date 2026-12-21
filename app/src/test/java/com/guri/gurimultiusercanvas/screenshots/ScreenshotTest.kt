@@ -313,10 +313,13 @@ class ScreenshotTest {
 
     @Test
     fun s18_gameChoosingAWord() {
+        // Seed the word choice before the game arrives: the ViewModel picks the words as soon as
+        // it sees a turn to choose, so a seed set after that is ignored and the words change each run.
+        game.game.value = Result.success(null)
+        val viewModel = canvasViewModel(paths = emptyList()).apply { wordRandom = Random(4) }
         game.game.value = Result.success(
             GuessGame.newGame(gamePlayers, rounds = 2, now = System.currentTimeMillis())
         )
-        val viewModel = canvasViewModel(paths = emptyList()).apply { wordRandom = Random(4) }
         show { CanvasScreen(onLeaveRoom = {}, viewModel = viewModel) }
         shoot("18_game_choosing")
     }

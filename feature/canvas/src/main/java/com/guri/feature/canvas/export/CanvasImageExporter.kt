@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import com.guri.core.model.DrawPath
 
 /**
@@ -16,7 +17,7 @@ import com.guri.core.model.DrawPath
 object CanvasImageExporter {
 
     fun renderPathsToBitmap(paths: List<DrawPath>, width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1))
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
 

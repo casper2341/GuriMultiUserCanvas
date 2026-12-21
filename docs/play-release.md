@@ -85,7 +85,7 @@ After the app's first review, change `status: draft` to `status: completed` in `
 - **Data safety:**
   - Data collected: *App activity → Other user-generated content* (drawings), *Messages → Other in-app messages* (chat), *App info and performance*: none, *Device or other IDs*: none, *Personal info → User IDs* (the anonymous ID).
   - Purpose: App functionality. Not shared with third parties. Encrypted in transit: yes. Users can request deletion: yes (by email, see the policy).
-- **Store listing:** short and full description, 512×512 icon, 1024×500 feature graphic, at least 2 phone screenshots (`docs/screenshots/` has them).
+- **Store listing:** everything is ready in `docs/store/`: the name, short and full description to paste (`listing.md`), the 512×512 icon, the 1024×500 feature graphic and six phone screenshots.
 
 ## 8. Before production: the closed test
 

@@ -21,9 +21,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          # Not 25: Robolectric 4.12 (the screenshot tests) can't read Java 25 classes, crashes,
-          # and the test run then hangs. 21 is what the cloud sessions use.
-          java-version: 21
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Firebase config and upload key from secrets
