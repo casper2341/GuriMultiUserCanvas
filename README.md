@@ -86,7 +86,7 @@ This replaces the rules in the console, so change the files, not the console. De
 leaves the website and any Firestore indexes alone.
 
 **Test them** before publishing. `firebase/rules-tests/` checks every rule on the Firebase emulators (a `demo-`
-project, so no real data and no login); CI runs the same tests on every push. Needs Node 22 and Java 21+:
+project, so no real data and no login); CI runs the same tests on every push. Needs Node 22 and Java 25 (the Firebase CLI refuses older):
 ```
 cd firebase/rules-tests
 npm ci
