@@ -3,6 +3,7 @@
 What's in the repo already:
 - The app targets API 36 (Play's minimum for new apps) and is called "Guri Canvas".
 - Release builds are signed with an upload key read from environment variables (`app/build.gradle.kts`), so no key or password is ever in git.
+- Release builds are shrunk with R8 (about 4 MB instead of 18 MB). The Firebase model classes are kept as they are (`core/model/consumer-rules.pro`), because Firebase reads them by name.
 - `.github/workflows/ci.yml` runs every unit test on each push and pull request.
 - `.github/workflows/release.yml` builds a signed app bundle when you push a `v*` tag and uploads it to the **internal testing** track as a draft.
 - `firebase/public/privacy.html` is the privacy policy page.
@@ -37,7 +38,11 @@ Play's API can't create an app or accept its very first bundle, so the first one
    ./gradlew :app:bundleRelease -PversionCode=100 -PversionName=1.0.0
    ```
    The bundle is `app/build/outputs/bundle/release/app-release.aab`.
-3. Testing → Internal testing → Create new release → upload that file. Accept Play App Signing when asked.
+3. **Try the shrunk build on the emulators first.** Release builds are shrunk by R8, and only a real run shows a mistake in its keep rules (rooms, strokes or games that come back empty). In the same shell:
+   1. `keytool -list -v -keystore ~/guri-upload.jks -alias upload` prints the upload key's SHA-1 and SHA-256. Add both in the **Firebase console** (Project settings → your Android app → Add fingerprint), and the SHA-1 to the **Android API key** in Google Cloud console (APIs & Services → Credentials), next to the debug one. Without that, Firebase refuses the build's sign-in.
+   2. `./gradlew :app:assembleRelease -PversionCode=100 -PversionName=1.0.0` builds `app/build/outputs/apk/release/app-release.apk`.
+   3. Ask Claude to "run the two-phone test on the release build". Invite links open the browser page instead of the app for this build (`assetlinks.json` doesn't list the upload key); typing the code works.
+4. Testing → Internal testing → Create new release → upload the `.aab`. (The bundle carries R8's name map inside, so Play Console shows crashes with the real names.) Accept Play App Signing when asked.
 
 ## 4. Fix sign-in and invite links for Play's signing key
 

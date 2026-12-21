@@ -37,6 +37,12 @@ emulator -avd GuriTest_B -port 5556 -no-boot-anim -no-snapshot-save
 adb -s emulator-5554 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
 adb -s emulator-5556 wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
 ```
+For the **release build** (asked as "on the release build", to check R8's shrinking), install
+`app/build/outputs/apk/release/app-release.apk` instead, built as in `docs/play-release.md` step 3.
+Then step 3 below is expected to fail (`assetlinks.json` lists only the debug key), and steps 4–5 use
+`guricanvas://join/<CODE>` instead of the https link. Empty rooms, strokes or games, or a crash on
+opening a room, point at the keep rules in `core/model/consumer-rules.pro`.
+
 Fresh install on both, so each starts signed out as a new anonymous user:
 ```
 for s in emulator-5554 emulator-5556; do

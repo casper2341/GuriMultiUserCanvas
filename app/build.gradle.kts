@@ -42,7 +42,10 @@ android {
     buildTypes {
         release {
             if (uploadKeystore != null) signingConfig = signingConfigs.getByName("upload")
-            isMinifyEnabled = false
+            // R8: removes unused code and resources and shortens names. Keep rules: proguard-rules.pro
+            // here and each module's consumer-rules.pro (the Firebase models are kept in core/model).
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

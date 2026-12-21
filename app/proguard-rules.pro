@@ -1,21 +1,8 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 rules for the app's release build (isMinifyEnabled = true). The libraries bring their own
+# rules (Firebase, Compose, Hilt...), and each module's consumer-rules.pro adds its own: the
+# Firebase model classes are kept in core/model/consumer-rules.pro.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep file names and line numbers so crash reports point at real code. The app bundle carries
+# R8's mapping.txt inside it, so Play Console turns the shortened names back into the originals.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
