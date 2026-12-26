@@ -58,6 +58,8 @@ const val REPORT_DETAILS_MAX_LENGTH = 500
  * reported; it is shown so the reporter can see what they are reporting.
  *
  * [onSubmit] gets the chosen reason, the optional details and whether to block the person too.
+ * "Also block" starts unticked: reporting and blocking are separate choices, so a report (say,
+ * one child reporting another) never hides someone's drawings without the reporter asking for it.
  */
 @Composable
 fun ReportDialog(
@@ -69,7 +71,7 @@ fun ReportDialog(
 ) {
     var reason by rememberSaveable { mutableStateOf<Report.Reason?>(null) }
     var details by rememberSaveable { mutableStateOf("") }
-    var alsoBlock by rememberSaveable { mutableStateOf(!isAlreadyBlocked) }
+    var alsoBlock by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

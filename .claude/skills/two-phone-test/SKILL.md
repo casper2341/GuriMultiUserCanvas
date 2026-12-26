@@ -110,7 +110,7 @@ up what it needs. Record each line as PASS, FAIL (with what happened) or SKIPPED
     a snackbar offers Undo (behind the sheet: see the note in part 2). Unblock: they come back at once.
 11. B: long-press A's chat message (`longpress x y` at its centre) → Report message → pick a reason →
     Report. The "Thanks for reporting" notice shows (the report is only visible in the Firebase console).
-    Note whether "Also block" was ticked by default (an open question, CLAUDE.md).
+    "Also block" starts unticked (the owner's choice); leave it so, and B keeps seeing A for later steps.
 
 **Share**
 12. A: "Share drawing" opens the share sheet with the image and a "Join in" link. Back out.
