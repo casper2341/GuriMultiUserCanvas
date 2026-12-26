@@ -6,7 +6,8 @@ description: Runs Guri Canvas on two Android emulators against the real Firebase
 # Two-phone test
 
 The unit tests use fakes, so only this test proves that two real phones see each other through
-Firebase. It last passed in full on 2026-12-20 (see CLAUDE.md, TODO 11), and found three bugs.
+Firebase. It first passed in full on 2026-12-20 (see CLAUDE.md, TODO 11), finding three bugs, and again on
+2026-12-21 on the build with the library update and unique room codes.
 
 ## Where it runs
 
@@ -72,6 +73,13 @@ python3 $UI emulator-5554 shot a_lobby                  # /tmp/guri/a_lobby.png;
 - Back on the canvas with the chat open only closes the chat; a second back leaves the room. Don't
   press back on B unless the step is about leaving: a guest who left makes later steps fail for the
   wrong reason ("A game needs at least 2 players.").
+- `tap` takes the first element containing the text, so a heading can win over the field or button
+  you meant: "Room code" hits "Enter a room code to join friends", and the report dialog's "Report"
+  needs `find Report` and `tapxy` on the button. Check `texts` when a typed value doesn't appear.
+- The drawer has 20 seconds to pick a word (`GuessGame.CHOOSE_MILLIS`); after that the turn is skipped. Pick it in the
+  same command that reads the choices rather than after a long `sleep`.
+- A snackbar raised while a bottom sheet is open shows behind the sheet: to see the block/unblock
+  message, close the sheet (`back`) straight after the tap and read `texts` at once.
 
 ## 3. Checklist
 
@@ -99,7 +107,7 @@ up what it needs. Record each line as PASS, FAIL (with what happened) or SKIPPED
 
 **Moderation** (`moderation`)
 10. B: Participants → "More options for" A → "Block <A's name>" (`tap "Block "`). A's strokes, cursor and messages vanish on B;
-    a snackbar offers Undo. Unblock: they come back at once.
+    a snackbar offers Undo (behind the sheet: see the note in part 2). Unblock: they come back at once.
 11. B: long-press A's chat message (`longpress x y` at its centre) → Report message → pick a reason →
     Report. The "Thanks for reporting" notice shows (the report is only visible in the Firebase console).
     Note whether "Also block" was ticked by default (an open question, CLAUDE.md).
@@ -122,7 +130,8 @@ up what it needs. Record each line as PASS, FAIL (with what happened) or SKIPPED
     drawing"), the guest's doesn't; starting there works like the lobby.
 
 **Leaving**
-19. A (the host) taps "Leave room": the room ends and B is sent home with a notice.
+19. A (the host) taps "Leave room": the room ends and B is sent home (no message is shown; the
+    app only navigates).
 
 **Screens** (`screens`; the Android 16 edge-to-edge check)
 20. Screenshot every screen on both phones: sign-in, home, create, join, lobby, invite dialog,
