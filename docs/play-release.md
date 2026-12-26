@@ -46,6 +46,16 @@ Play's API can't create an app or accept its very first bundle, so the first one
 
 ## 4. Fix sign-in and invite links for Play's signing key
 
+This app's three keys (fingerprints are public; record a new one here if a key ever changes):
+
+| Key | SHA-1 | SHA-256 |
+|---|---|---|
+| Debug (owner's Mac) | `40:D1:71:F0:B8:07:06:D5:0B:EA:F9:54:9C:26:68:13:70:AD:57:9E` | `C7:99:A0:16:DD:6E:C8:B3:28:61:66:BF:A9:33:B2:6D:FD:6E:55:D4:99:1A:DA:26:F7:67:A9:71:99:0B:03:AC` |
+| Upload (`~/guri-upload.jks`, alias `upload`) | `3D:71:EB:53:A6:BD:E1:43:03:45:25:2E:6C:99:DB:EB:41:3C:C9:69` | `71:E1:0D:9B:54:33:36:39:25:F4:E5:67:CA:52:AD:AB:4B:68:25:7D:6C:9F:02:61:95:A9:C6:AC:EE:B2:95:DB` |
+| Play app signing (installs from Play) | `FE:C6:58:85:94:03:1D:BF:A7:36:21:92:FC:26:33:EC:78:2A:B3:59` | `1C:B4:F9:FB:47:C8:A6:B0:18:9E:56:42:06:A0:B8:86:65:BE:62:AF:64:AF:6A:68:D4:B1:F7:E8:F9:B2:EB:21` |
+
+`assetlinks.json` lists the debug and Play keys (not the upload key, so invite links open the browser page for a release build you install yourself).
+
 Once Play signs the app, installs from Play carry Google's key, not your Mac's debug key. In Play Console → Test and release → App integrity → App signing, copy the **app signing key** certificate's SHA-1 and SHA-256, then:
 
 1. **Firebase console** → Project settings → your Android app → Add fingerprint: add the SHA-1 and SHA-256.

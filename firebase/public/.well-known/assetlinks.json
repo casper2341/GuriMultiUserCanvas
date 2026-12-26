@@ -1,11 +1,14 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.guri.gurimultiusercanvas",
       "sha256_cert_fingerprints": [
-        "C7:99:A0:16:DD:6E:C8:B3:28:61:66:BF:A9:33:B2:6D:FD:6E:55:D4:99:1A:DA:26:F7:67:A9:71:99:0B:03:AC"
+        "C7:99:A0:16:DD:6E:C8:B3:28:61:66:BF:A9:33:B2:6D:FD:6E:55:D4:99:1A:DA:26:F7:67:A9:71:99:0B:03:AC",
+        "1C:B4:F9:FB:47:C8:A6:B0:18:9E:56:42:06:A0:B8:86:65:BE:62:AF:64:AF:6A:68:D4:B1:F7:E8:F9:B2:EB:21"
       ]
     }
   }
