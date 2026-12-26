@@ -47,7 +47,11 @@ class JoinRoomViewModel @Inject constructor(
     }
 
     fun joinRoom() {
-        val code = _uiState.value.code.trim()
+        // The lobby shows the code in groups ("ABC-DEF-GHJ") and people type or paste it like
+        // that, or paste the whole invite link: codeFrom reads the bare code out of any of them.
+        // Anything else is looked up as typed, so it still ends in "Room not found".
+        val typed = _uiState.value.code.trim()
+        val code = RoomInvite.codeFrom(typed) ?: typed
         if (code.isEmpty()) {
             _uiState.value = _uiState.value.copy(errorMessage = "Enter a room code")
             return

@@ -112,6 +112,28 @@ class JoinRoomViewModelTest {
     }
 
     @Test
+    fun codeTypedAsTheLobbyShowsIt_isLookedUpWithoutTheDashes() {
+        roomRepository.getRoomByCodeResult = Result.success(DrawRoom(id = "r1", code = "D3SGBSHBY"))
+        viewModel.onCodeChanged("d3s-gbs-hby")
+
+        viewModel.joinRoom()
+
+        assertEquals(listOf("D3SGBSHBY"), roomRepository.requestedCodes)
+        assertEquals("r1", viewModel.uiState.value.joinedRoomId)
+    }
+
+    @Test
+    fun pastedInviteLink_isLookedUpByItsCode() {
+        roomRepository.getRoomByCodeResult = Result.success(DrawRoom(id = "r1", code = "D3SGBSHBY"))
+        viewModel.onCodeChanged("https://gurimultiusercanvas.web.app/join/D3SGBSHBY")
+
+        viewModel.joinRoom()
+
+        assertEquals(listOf("D3SGBSHBY"), roomRepository.requestedCodes)
+        assertEquals("r1", viewModel.uiState.value.joinedRoomId)
+    }
+
+    @Test
     fun joinRefused_showsTheReason() {
         roomRepository.getRoomByCodeResult = Result.success(DrawRoom(id = "r1"))
         roomRepository.joinRoomResult = Result.error(IllegalStateException("Room is full"))
