@@ -487,20 +487,20 @@ class CanvasViewModelTest {
 
     @Test
     fun shareMessage_namesTheRoomWhenThereIsOne() {
-        assertEquals("Look what we drew in \u201CSketch\u201D on Guri Canvas!", shareMessage(DrawRoom(name = "Sketch")))
-        assertEquals("Look what we drew on Guri Canvas!", shareMessage(null))
-        assertEquals("Look what we drew on Guri Canvas!", shareMessage(DrawRoom(name = " ")))
+        assertEquals("Look what we drew in \u201CSketch\u201D on SlateBoard!", shareMessage(DrawRoom(name = "Sketch")))
+        assertEquals("Look what we drew on SlateBoard!", shareMessage(null))
+        assertEquals("Look what we drew on SlateBoard!", shareMessage(DrawRoom(name = " ")))
     }
 
     @Test
     fun shareMessage_invitesToAnOpenRoomOnly() {
         assertEquals(
-            "Look what we drew in \u201CSketch\u201D on Guri Canvas! " +
+            "Look what we drew in \u201CSketch\u201D on SlateBoard! " +
                 "Join in: https://gurimultiusercanvas.web.app/join/ABCDEFGHJ",
             shareMessage(DrawRoom(name = "Sketch", code = "ABCDEFGHJ"))
         )
         assertEquals(
-            "Look what we drew in \u201CSketch\u201D on Guri Canvas!",
+            "Look what we drew in \u201CSketch\u201D on SlateBoard!",
             shareMessage(DrawRoom(name = "Sketch", code = "ABCDEFGHJ", isActive = false))
         )
     }

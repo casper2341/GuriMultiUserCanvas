@@ -1,6 +1,6 @@
 ---
 name: two-phone-test
-description: Runs Guri Canvas on two Android emulators against the real Firebase project and walks the full two-player checklist (sign-in, rooms, invite links, live drawing, chat, report/block, share, leaving, Guess the drawing), then reports pass/fail with screenshots. Use when asked to test the app end to end, on two phones or emulators, before a release, or after a change to sync, rooms, moderation or the game. Optional argument names a part to run alone ("game", "invite", "moderation", "screens").
+description: Runs SlateBoard on two Android emulators against the real Firebase project and walks the full two-player checklist (sign-in, rooms, invite links, live drawing, chat, report/block, share, leaving, Guess the drawing), then reports pass/fail with screenshots. Use when asked to test the app end to end, on two phones or emulators, before a release, or after a change to sync, rooms, moderation or the game. Optional argument names a part to run alone ("game", "invite", "moderation", "screens").
 ---
 
 # Two-phone test

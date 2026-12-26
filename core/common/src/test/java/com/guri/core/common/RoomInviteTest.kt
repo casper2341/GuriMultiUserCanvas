@@ -41,11 +41,11 @@ class RoomInviteTest {
     @Test
     fun message_namesTheRoomAndCarriesLinkAndCode() {
         assertEquals(
-            "Come draw with me in \u201CSketch\u201D on Guri Canvas! Tap to join: " +
+            "Come draw with me in \u201CSketch\u201D on SlateBoard! Tap to join: " +
                 "https://gurimultiusercanvas.web.app/join/ABCDEFGHJ\n" +
                 "Or open the app, tap Join a Room and enter ABC-DEF-GHJ.",
             RoomInvite.message("Sketch", "ABCDEFGHJ")
         )
-        assertEquals(true, RoomInvite.message(null, "ABCDEFGHJ").startsWith("Come draw with me on Guri Canvas!"))
+        assertEquals(true, RoomInvite.message(null, "ABCDEFGHJ").startsWith("Come draw with me on SlateBoard!"))
     }
 }

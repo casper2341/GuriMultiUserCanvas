@@ -727,8 +727,8 @@ class CanvasViewModel @Inject constructor(
 /** The text sent along with a shared drawing, with an invite link while the room is still open. */
 internal fun shareMessage(room: DrawRoom?): String {
     val name = room?.name
-    val caption = if (name.isNullOrBlank()) "Look what we drew on Guri Canvas!"
-    else "Look what we drew in \u201C$name\u201D on Guri Canvas!"
+    val caption = if (name.isNullOrBlank()) "Look what we drew on SlateBoard!"
+    else "Look what we drew in \u201C$name\u201D on SlateBoard!"
     val code = room?.code?.takeIf { room.isActive && RoomInvite.codeFrom(it) != null }
     return if (code == null) caption else "$caption Join in: ${RoomInvite.link(code)}"
 }

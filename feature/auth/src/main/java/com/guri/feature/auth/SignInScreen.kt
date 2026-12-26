@@ -69,7 +69,7 @@ fun SignInScreen(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = "Guri Canvas",
+            text = "SlateBoard",
             style = MaterialTheme.typography.displaySmall,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center

@@ -122,5 +122,5 @@ private fun Context.shareInvite(message: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, message)
     }
-    startActivity(Intent.createChooser(send, "Invite to Guri Canvas"))
+    startActivity(Intent.createChooser(send, "Invite to SlateBoard"))
 }

@@ -4,9 +4,9 @@ Everything here is ready to paste or upload in Play Console → Grow users → S
 
 ## Text
 
-**App name** (26 of 30 characters)
+**App name** (25 of 30 characters)
 ```
-Guri Canvas: Draw Together
+SlateBoard: Draw Together
 ```
 
 **Short description** (71 of 80 characters)
@@ -16,7 +16,7 @@ Draw together live with friends and family, and play Guess the drawing.
 
 **Full description**
 ```
-Guri Canvas is a shared drawing board for friends and family. Make a room, invite people with a link or a QR code, and draw on the same canvas at the same time, wherever everyone is.
+SlateBoard is a shared drawing board for friends and family. Make a room, invite people with a link or a QR code, and draw on the same canvas at the same time, wherever everyone is.
 
 DRAW TOGETHER, LIVE
 • Every stroke shows up on everyone's screen as it's drawn

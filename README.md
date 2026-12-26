@@ -126,7 +126,7 @@ website that serves them lives in `firebase/public/`. Until it is deployed, a ta
    cd firebase
    firebase deploy --only hosting
    ```
-   The link then opens a page with the room code and an **Open in Guri Canvas** button.
+   The link then opens a page with the room code and an **Open in SlateBoard** button.
 2. **Let Android open links straight in the app.** Android only does this once the site's `assetlinks.json` lists
    the fingerprint of the key the app is signed with.
    - Print it: `./gradlew :app:signingReport` and copy the `SHA-256` line of the `debug` variant.

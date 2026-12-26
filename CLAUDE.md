@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-GuriMultiUserCanvas is a native Android app (Kotlin + Jetpack Compose) for real-time collaborative drawing. Users create or join a "room" via a short code and draw together on a shared canvas, with strokes, live cursors, and chat synced through Firebase (Firestore for users/rooms/participants, Realtime Database for canvas paths/actions/cursors/chat, Storage for saved canvas images, Auth for anonymous sign-in).
+GuriMultiUserCanvas is a native Android app, published as **SlateBoard** (the name users see: launcher, screens, share and invite messages, web pages, Play listing; the package, `guricanvas://` scheme, web host, code and repo keep the Guri names, and the package can never change), (Kotlin + Jetpack Compose) for real-time collaborative drawing. Users create or join a "room" via a short code and draw together on a shared canvas, with strokes, live cursors, and chat synced through Firebase (Firestore for users/rooms/participants, Realtime Database for canvas paths/actions/cursors/chat, Storage for saved canvas images, Auth for anonymous sign-in).
 
 As of this pass, the full pipeline is implemented end-to-end and `:app:assembleDebug` builds successfully. See "Outstanding TODOs" below for what still needs a real Firebase project to actually run.
 

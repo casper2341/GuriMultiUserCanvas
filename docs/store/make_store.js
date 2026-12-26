@@ -29,7 +29,7 @@ const FONT = `font-family: Roboto, 'Noto Sans', system-ui, sans-serif;`;
   await render(`
     <div style="width:1024px;height:500px;background:#F2603D;position:relative;overflow:hidden">
       <div style="position:absolute;left:64px;top:96px">${visible(120, '28px').replace('border-radius:28px', 'border-radius:28px;box-shadow:0 8px 24px rgba(0,0,0,.18)')}</div>
-      <div style="position:absolute;left:64px;top:248px;color:#fff;font-size:76px;font-weight:700;letter-spacing:-1px">Guri Canvas</div>
+      <div style="position:absolute;left:64px;top:248px;color:#fff;font-size:76px;font-weight:700;letter-spacing:-1px">SlateBoard</div>
       <div style="position:absolute;left:66px;top:348px;width:520px;color:#FFF1E8;font-size:32px;line-height:1.3">Draw together, live,<br>with friends and family</div>
       <div style="position:absolute;right:72px;top:56px;width:300px;height:640px;border-radius:40px;background:#2B2640;padding:12px;box-sizing:border-box;transform:rotate(6deg);box-shadow:0 20px 40px rgba(0,0,0,.25)">
         <img src="${shot('07_canvas.png')}" style="width:100%;border-radius:30px;display:block">

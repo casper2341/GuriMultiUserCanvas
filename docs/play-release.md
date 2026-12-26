@@ -1,7 +1,7 @@
-# Publishing Guri Canvas on Google Play
+# Publishing SlateBoard on Google Play
 
 What's in the repo already:
-- The app targets API 36 (Play's minimum for new apps) and is called "Guri Canvas".
+- The app targets API 36 (Play's minimum for new apps) and is called "SlateBoard".
 - Release builds are signed with an upload key read from environment variables (`app/build.gradle.kts`), so no key or password is ever in git.
 - Release builds are shrunk with R8 (about 4 MB instead of 18 MB). The Firebase model classes are kept as they are (`core/model/consumer-rules.pro`), because Firebase reads them by name.
 - `.github/workflows/ci.yml` runs every unit test on each push and pull request.
@@ -30,7 +30,7 @@ Play App Signing keeps the real app signing key at Google. This upload key only 
 
 Play's API can't create an app or accept its very first bundle, so the first one goes in by hand.
 
-1. Play Console → Create app: name "Guri Canvas", App, Free.
+1. Play Console → Create app: name "SlateBoard", App, Free.
 2. Build the first bundle on your Mac. In the project folder:
    ```
    export UPLOAD_KEYSTORE_FILE=~/guri-upload.jks UPLOAD_KEY_ALIAS=upload
@@ -65,7 +65,7 @@ Once Play signs the app, installs from Play carry Google's key, not your Mac's d
 ## 5. Let GitHub publish
 
 1. **Service account:** Google Cloud console (project `gurimultiusercanvas`) → IAM & Admin → Service accounts → Create (e.g. `play-publisher`), no roles → Keys → Add key → JSON. Then enable the "Google Play Android Developer API" for the project.
-2. **Play Console** → Users and permissions → Invite new users → the service account's email → app permissions for Guri Canvas: "Release to testing tracks" (add "Release to production" later if you want GitHub to do production too).
+2. **Play Console** → Users and permissions → Invite new users → the service account's email → app permissions for SlateBoard: "Release to testing tracks" (add "Release to production" later if you want GitHub to do production too).
 3. **GitHub** → repository → Settings → Secrets and variables → Actions → New repository secret, one for each:
 
    | Secret | Value |

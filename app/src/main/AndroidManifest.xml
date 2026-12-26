@@ -41,7 +41,7 @@
                     android:scheme="https" />
             </intent-filter>
 
-            <!-- The web join page's "Open in Guri Canvas" button: guricanvas://join/{code} -->
+            <!-- The web join page's "Open in SlateBoard" button: guricanvas://join/{code} -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 

@@ -90,7 +90,7 @@ fun ReportDialog(
                     )
                 }
                 Text(
-                    text = "Reports go to the Guri Canvas team for review. $userName isn't told who reported them.",
+                    text = "Reports go to the SlateBoard team for review. $userName isn't told who reported them.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
